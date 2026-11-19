@@ -1,12 +1,14 @@
 #!/usr/bin/python3 -I
-"""Write src/Unicode.Mod from tools/Unicode.Mod.in and the UCD.
+"""Write a generated module from its template and the UCD.
 
-    unicode-tables.py TEMPLATE [UCD-DIRECTORY] > src/Unicode.Mod
+    unicode-tables.py TEMPLATE [UCD-DIRECTORY] > MODULE.Mod
 
-The template is the module's hand-written code. Two of its lines are
-replaced: "(*@CONSTANTS@*)" by the generated constants (the version and
-the scripts), and "(*@TABLES@*)" by the tables. The UCD directory is
-/usr/share/unicode/ucd by default.
+The template is the module's hand-written code; its MODULE line says
+which tables it gets: tools/Unicode.Mod.in makes src/Unicode.Mod, and
+tools/Utf8Strings.Mod.in makes src/Utf8Strings.Mod. Three of its lines
+are replaced: "(*@CONSTANTS@*)" by the generated constants,
+"(*@TYPES@*)" by the tables' types and "(*@TABLES@*)" by the tables.
+The UCD directory is /usr/share/unicode/ucd by default.
 
 The tests' expected output comes from tools/unicode-expected.py, which
 shares no code with this script and reads other files where the UCD has
@@ -40,6 +42,13 @@ PROPERTY_NAMES = {"White_Space": "whiteSpace", "Alphabetic": "alphabetic",
 
 LANGUAGES = {"tr": 1, "az": 2, "lt": 3}  # turkish, azeri, lithuanian
 KINDS = {"upper": 0, "lower": 1, "title": 2, "fold": 3}
+
+# SpecialCasing.txt's conditions (Unicode Standard, table 3-17), as
+# Utf8Strings evaluates them; Not_X is -X. A condition not here stops the
+# generator, since Utf8Strings would not know how to test it.
+CONDITIONS = {"Final_Sigma": 1, "After_Soft_Dotted": 2, "More_Above": 3,
+              "Before_Dot": 4, "After_I": 5}
+LONGEST_SPECIAL = 3     # the most runes a full mapping gives
 
 
 def fail(message):
@@ -252,20 +261,8 @@ def range_array(name, ranges):
     return "  %s = Ranges%d{\n%s};\n" % (name, len(ranges), oberon_list(items, 1))
 
 
-def main():
-    if len(sys.argv) not in (2, 3):
-        fail("usage: unicode-tables.py TEMPLATE [UCD-DIRECTORY]")
-    template = sys.argv[1]
-    ucd = sys.argv[2] if len(sys.argv) == 3 else "/usr/share/unicode/ucd"
-
-    files = ["Scripts.txt", "EastAsianWidth.txt", "PropList.txt",
-             "DerivedCoreProperties.txt", "CaseFolding.txt",
-             "SpecialCasing.txt"]
-    versions = {file_version(ucd, name) for name in files}
-    if len(versions) != 1:
-        fail("the UCD files have different versions: " + str(versions))
-    version = versions.pop()
-
+def unicode_module(ucd, version):
+    """Unicode's constants, types and tables, and their sizes"""
     category = categories(ucd)
 
     script_names = sorted({f[1] for f in lines(ucd, "Scripts.txt")}
@@ -373,23 +370,167 @@ def main():
     tables.append("  languageMappings = LanguageMappings{\n%s};\n" %
                   oberon_list(items, 1))
 
-    out = sys.stdout
-    with open(template, encoding="utf-8") as f:
-        text = f.read()
-    for marker in ("(*@CONSTANTS@*)", "(*@TYPES@*)", "(*@TABLES@*)"):
-        if text.count(marker) != 1:
-            fail("the template needs one " + marker)
-    text = text.replace("(*@CONSTANTS@*)", "\n".join(constants))
-    text = text.replace("(*@TYPES@*)", "\n".join(types))
-    text = text.replace("(*@TABLES@*)", "".join(tables).rstrip("\n"))
-    out.write(text)
-
     sizes = {"category runs": len(category_runs), "script runs": len(script_runs),
              "width runs": len(width_runs), "language mappings": len(language)}
     for p in PROPERTY_NAMES:
         sizes[p + " ranges"] = len(boundaries(properties[p])) // 2
     for kind, r in cases.items():
         sizes[kind + " ranges"] = len(r)
+    return constants, types, tables, sizes
+
+
+
+def special_entries(ucd):
+    """The full mappings that differ from the simple ones:
+    SpecialCasing.txt's lines and CaseFolding.txt's statuses F and T.
+    (rune, kind, language, condition, mapping), with language 0 for
+    every language and condition 0 for none, sorted so that the entries
+    for one rune and kind come together, a language's before the
+    general ones."""
+    upper, lower, _ = simple_mappings(ucd)
+    simple = {"upper": upper, "lower": lower, "title": titlecase(ucd),
+              "fold": foldings(ucd, "CS")}
+    entries = []  # (rune, kind, language, condition, mapping, order)
+    for f in lines(ucd, "SpecialCasing.txt"):
+        code = int(f[0], 16)
+        tokens = f[4].split() if len(f) > 4 and f[4] else []
+        languages = [t for t in tokens if t in LANGUAGES]
+        conditions = [t for t in tokens if t not in LANGUAGES]
+        if len(languages) > 1 or len(conditions) > 1:
+            fail("SpecialCasing.txt: more than one condition for " + f[0])
+        condition = 0
+        if conditions:
+            name = conditions[0]
+            negated = name.startswith("Not_")
+            name = name[4:] if negated else name
+            if name not in CONDITIONS:
+                fail("SpecialCasing.txt: an unknown condition, " + conditions[0])
+            condition = -CONDITIONS[name] if negated else CONDITIONS[name]
+        language = LANGUAGES[languages[0]] if languages else 0
+        for kind, field in (("lower", f[1]), ("title", f[2]), ("upper", f[3])):
+            mapping = [int(t, 16) for t in field.split()]
+            entries.append((code, kind, language, condition, mapping))
+    for f in lines(ucd, "CaseFolding.txt"):
+        code = int(f[0], 16)
+        mapping = [int(t, 16) for t in f[2].split()]
+        if f[1] == "F":
+            entries.append((code, "fold", 0, 0, mapping))
+        elif f[1] == "T":
+            for language in ("tr", "az"):
+                entries.append((code, "fold", LANGUAGES[language], 0, mapping))
+    if max(len(e[4]) for e in entries) > LONGEST_SPECIAL:
+        fail("a full mapping longer than %d runes" % LONGEST_SPECIAL)
+
+    # An entry that gives the simple mapping is needed only to stop a
+    # general entry for the same rune and kind from applying
+    general = {(code, kind) for code, kind, language, condition, mapping
+               in entries if language == 0 and condition == 0
+               and mapping != [simple[kind].get(code, code)]}
+    result = []
+    for order, (code, kind, language, condition, mapping) in enumerate(entries):
+        plain = mapping == [simple[kind].get(code, code)]
+        unconditional = language == 0 and condition == 0
+        if plain and (unconditional or (code, kind) not in general):
+            continue
+        result.append((code, KINDS[kind], language, condition, mapping,
+                       (language == 0, order)))
+    result.sort(key=lambda e: (e[0], e[1], e[5]))
+    return [e[:5] for e in result]
+
+
+def strings_module(ucd, version):
+    """Utf8Strings' constants, types and tables, and their sizes"""
+    specials = special_entries(ucd)
+    case_ignorable = boundaries(binary(ucd, "DerivedCoreProperties.txt",
+                                       "Case_Ignorable"))
+    soft_dotted = boundaries(binary(ucd, "PropList.txt", "Soft_Dotted"))
+    combining = [0] * (MAXRUNE + 1)
+    first = None
+    for f in lines(ucd, "UnicodeData.txt"):
+        code, name, value = int(f[0], 16), f[1], int(f[3])
+        if name.endswith(", First>"):
+            first = code
+            continue
+        lo = first if name.endswith(", Last>") else code
+        first = None
+        for c in range(lo, code + 1):
+            combining[c] = value
+    combining_runs = runs(combining)
+
+    # Cased, for Final_Sigma, is Unicode's Uppercase, Lowercase and Lt
+    category = categories(ucd)
+    cased = (binary(ucd, "DerivedCoreProperties.txt", "Uppercase")
+             | binary(ucd, "DerivedCoreProperties.txt", "Lowercase")
+             | {c for c, v in enumerate(category) if v == CATEGORIES.index("Lt")})
+    if cased != binary(ucd, "DerivedCoreProperties.txt", "Cased"):
+        fail("Cased is not Uppercase, Lowercase and Lt")
+
+    constants = ['    version = "%s";  (* of the tables *)' % version, ""]
+    for kind, n in KINDS.items():
+        constants.append("    %s = %d;" % (kind, n))
+    constants.append("")
+    constants.append("    (* conditions; Not_X is -X *)")
+    for name, n in CONDITIONS.items():
+        constants.append("    %s = %d;" % (name[0].lower() + name[1:].replace("_", ""), n))
+    constants.append("    longestSpecial = %d;  (* runes *)" % LONGEST_SPECIAL)
+
+    types = ["    Specials = ARRAY %d OF Special;" % len(specials),
+             "    CaseIgnorable = ARRAY %d OF Utf8.Rune;" % len(case_ignorable),
+             "    SoftDotted = ARRAY %d OF Utf8.Rune;" % len(soft_dotted),
+             "    CombiningRuns = ARRAY %d OF Utf8.Rune;" % len(combining_runs)]
+
+    items = []
+    for code, kind, language, condition, mapping in specials:
+        padded = mapping + [0] * (LONGEST_SPECIAL - len(mapping))
+        items.append("Special{rune := %s, kind := %d, language := %d, "
+                     "condition := %d, length := %d, mapping := Mapping{%s}}"
+                     % (hexa(code), kind, language, condition, len(mapping),
+                        ", ".join(hexa(m) for m in padded)))
+    tables = ["  specials = Specials{\n%s};\n" % oberon_list(items, 1),
+              int_array("caseIgnorable", "CaseIgnorable", case_ignorable),
+              int_array("softDotted", "SoftDotted", soft_dotted),
+              int_array("combiningRuns", "CombiningRuns", combining_runs)]
+
+    sizes = {"special mappings": len(specials),
+             "Case_Ignorable ranges": len(case_ignorable) // 2,
+             "Soft_Dotted ranges": len(soft_dotted) // 2,
+             "combining class runs": len(combining_runs)}
+    return constants, types, tables, sizes
+
+
+MODULES = {"Unicode": unicode_module, "Utf8Strings": strings_module}
+
+
+def main():
+    if len(sys.argv) not in (2, 3):
+        fail("usage: unicode-tables.py TEMPLATE [UCD-DIRECTORY]")
+    template = sys.argv[1]
+    ucd = sys.argv[2] if len(sys.argv) == 3 else "/usr/share/unicode/ucd"
+
+    with open(template, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"^MODULE\s+(\w+)\s*;", text, re.M)
+    if not m or m.group(1) not in MODULES:
+        fail("%s is not the template of one of %s" % (template, ", ".join(MODULES)))
+
+    files = ["Scripts.txt", "EastAsianWidth.txt",
+             "PropList.txt", "DerivedCoreProperties.txt", "CaseFolding.txt",
+             "SpecialCasing.txt"]
+    versions = {file_version(ucd, name) for name in files}
+    if len(versions) != 1:
+        fail("the UCD files have different versions: " + str(versions))
+    version = versions.pop()
+
+    constants, types, tables, sizes = MODULES[m.group(1)](ucd, version)
+
+    for marker in ("(*@CONSTANTS@*)", "(*@TYPES@*)", "(*@TABLES@*)"):
+        if text.count(marker) != 1:
+            fail("the template needs one " + marker)
+    text = text.replace("(*@CONSTANTS@*)", "\n".join(constants))
+    text = text.replace("(*@TYPES@*)", "\n".join(types))
+    text = text.replace("(*@TABLES@*)", "".join(tables).rstrip("\n"))
+    sys.stdout.write(text)
+
     for k, v in sizes.items():
         print("%s: %d" % (k, v), file=sys.stderr)
 

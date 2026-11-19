@@ -98,8 +98,10 @@ because Oberon cannot re-export constants, and `Unicode.Latin` must be
   and the `tr`, `az` and `lt` conditional mappings. `UpperLength`,
   `LowerLength` and `TitleLength` give the size of the result.
   `ToTitle` titlecases the first cased letter of each word and lowers
-  the rest, with words as runs of letters, marks, numbers and the
-  apostrophes `'` and U+2019 (a simple rule, not UAX #29).
+  the rest, with words as runs of letters, marks, numbers, cased runes
+  and the apostrophes `'` and U+2019 (a simple rule, not UAX #29).
+  `Fold` and `FoldLength` give the full case folding. The tables are
+  private to `Utf8Strings`, generated from `tools/Utf8Strings.Mod.in`.
 
 ### Phase 3.2: Comparison without case
 
@@ -109,7 +111,8 @@ because Oberon cannot re-export constants, and `Unicode.Latin` must be
 ### Phase 3.3: Searching, trimming, positions, repair
 
 - `IndexRune`, `LastIndexRune`, `Index`, `ContainsRune`; `TrimSpace`,
-  `Fields`; `Extract`, `Delete` and `Insert` by rune index; `ToValid`.
+  `NextField` (an iterator, in place of Go's `Fields`); `Extract`,
+  `Delete` and `Insert` by rune index; `ToValid` and `ValidLength`.
 
 ### Phase 3.4: `Utf8Strings` tests
 
@@ -157,3 +160,9 @@ its own, written when a program needs it.
   (13,482 lines: every property over 0..10FFFFH, every simple mapping,
   the language mappings, code points outside the range) under `-O2` and
   `-OC`, in 0.2 s. `Unicode.o` is 71 KB. Phase 3 next.
+- 2026-11-19: Phase 3 done. `Utf8Strings` is generated from a template
+  too, with 281 special-casing entries. `Utf8StringsTest` (116 lines:
+  case mapping in each language, comparison, searching, spaces,
+  positions, repair) passes under `-O2` and `-OC`; its expected output
+  was checked by hand and its language-free case mappings against
+  CPython. `Utf8Strings.o` is 37 KB (39 KB under `-OC`). Phase 4 next.

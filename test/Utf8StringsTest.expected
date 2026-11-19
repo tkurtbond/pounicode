@@ -1,0 +1,116 @@
+upper none "" -> "" TRUE 0
+upper none "stra<00DF>e" -> "STRASSE" TRUE 7
+upper none "<FB03>" -> "FFI" TRUE 3
+upper none "<0149>" -> "<02BC>N" TRUE 3
+upper none "<1F80>" -> "<1F08><0399>" TRUE 5
+upper none "<0390>" -> "<0399><0308><0301>" TRUE 6
+upper none "i" -> "I" TRUE 1
+upper tr "i" -> "<0130>" TRUE 2
+upper az "i" -> "<0130>" TRUE 2
+upper tr "<0131>" -> "I" TRUE 1
+upper lt "i<0307>" -> "I" TRUE 1
+upper none "i<0307>" -> "I<0307>" TRUE 3
+upper none "a{FF}b{E2}{82}c" -> "A{FF}B{E2}{82}C" TRUE 6
+upper none "ab<00E9>" -> "AB" FALSE 4
+upper none "<00DF><00DF>" -> "SSS" FALSE 4
+lower none "<03A3><039F><03A3>" -> "<03C3><03BF><03C2>" TRUE 6
+lower none "<03A3>" -> "<03C3>" TRUE 2
+lower none "A<03A3>." -> "a<03C2>." TRUE 4
+lower none "A<03A3>b" -> "a<03C3>b" TRUE 4
+lower none "A<03A3>'b" -> "a<03C3>'b" TRUE 5
+lower none "A'<03A3>" -> "a'<03C2>" TRUE 4
+lower none "<0130>" -> "i<0307>" TRUE 3
+lower tr "<0130>" -> "i" TRUE 1
+lower tr "I" -> "<0131>" TRUE 2
+lower az "I" -> "<0131>" TRUE 2
+lower tr "I<0307>" -> "i" TRUE 1
+lower tr "I<0316><0307>" -> "i<0316>" TRUE 3
+lower tr "I<0300><0307>" -> "<0131><0300><0307>" TRUE 6
+lower none "I<0307>" -> "i<0307>" TRUE 3
+lower lt "I" -> "i" TRUE 1
+lower lt "I<0300>" -> "i<0307><0300>" TRUE 5
+lower lt "I<0328><0300>" -> "i<0307><0328><0300>" TRUE 7
+lower lt "<00CC>" -> "i<0307><0300>" TRUE 5
+lower lt "J<0301>" -> "j<0307><0301>" TRUE 5
+lower lt "<012E><0301>" -> "<012F><0307><0301>" TRUE 6
+lower none "<00CC>" -> "<00EC>" TRUE 2
+title none "hello wORLD" -> "Hello World" TRUE 11
+title none "o'neil mcdonald-smith" -> "O'neil Mcdonald-Smith" TRUE 21
+title none "<01C6>ungla" -> "<01C5>ungla" TRUE 7
+title none "<FB03>x <00DF>a" -> "Ffix Ssa" TRUE 8
+title none "<1F80>" -> "<1F88>" TRUE 3
+title tr "istanbul" -> "<0130>stanbul" TRUE 9
+title none "<24D0>bc" -> "<24B6>bc" TRUE 5
+fold none "Stra<00DF>e" -> "strasse" TRUE 7
+fold none "<1E9E>" -> "ss" TRUE 2
+fold none "<03A3><03C2>" -> "<03C3><03C3>" TRUE 4
+fold none "I<0130>" -> "ii<0307>" TRUE 4
+fold tr "I<0130>" -> "<0131>i" TRUE 3
+fold lt "I<0130>" -> "ii<0307>" TRUE 4
+compare none "STRASSE" "stra<00DF>e" 0 TRUE
+compare none "<03A3>" "<03C2>" 0 TRUE
+compare none "K" "<212A>" 0 TRUE
+compare none "I" "i" 0 TRUE
+compare tr "I" "i" 1 FALSE
+compare tr "I" "<0131>" 0 TRUE
+compare tr "<0130>" "i" 0 TRUE
+compare none "abc" "ABC" 0 TRUE
+compare none "abc" "abd" -1 FALSE
+compare none "B" "a" 1 FALSE
+compare none "ab" "abc" -1 FALSE
+compare none "abc" "AB" 1 FALSE
+compare none "<00DF>" "ss" 0 TRUE
+compare none "<00DF>" "st" -1 FALSE
+compare none "{FF}" "a" -1 FALSE
+compare none "a{FF}" "A{FF}" 0 TRUE
+compare none "a{FF}" "a{FE}" 1 FALSE
+compare none "" "" 0 TRUE
+"a<00E9>b<00E9>c"
+IndexRune <00E9> 1
+LastIndexRune <00E9> 4
+IndexRune z -1
+LastIndexRune z -1
+ContainsRune b TRUE
+ContainsRune z FALSE
+Index b<00E9> 3
+Index <00E9>c 4
+Index empty 0
+Index cd -1
+Index in empty -1
+"a{FF}b{E2}{82}"
+IndexRune error 1
+LastIndexRune error 3
+trim "<3000> a b<00A0><0009>" -> "a b"
+trim "   " -> ""
+trim "" -> ""
+trim "x" -> "x"
+trim "{85}x{FF} " -> "{85}x{FF}"
+fields "  one two<3000>three  "
+ 2 5 one
+ 6 9 two
+ 12 17 three
+fields ""
+fields " <2028> "
+fields "a"
+ 0 1 a
+extract "h<00E9>llo<4E16>" 1 3 -> "<00E9>ll" TRUE
+extract "h<00E9>llo<4E16>" 4 10 -> "o<4E16>" TRUE
+extract "h<00E9>llo<4E16>" 10 2 -> "" TRUE
+extract "h<00E9>llo<4E16>" 0 0 -> "" TRUE
+extract "h<00E9>llo<4E16>" 0 3 -> "h<00E9>" FALSE
+extract "a{E2}{82}b" 1 1 -> "{E2}{82}" TRUE
+delete "h<00E9>llo<4E16>" 1 2 -> "hlo<4E16>"
+delete "h<00E9>llo<4E16>" 3 100 -> "h<00E9>l"
+delete "h<00E9>llo<4E16>" 6 1 -> "h<00E9>llo<4E16>"
+delete "h<00E9>llo<4E16>" 0 0 -> "h<00E9>llo<4E16>"
+insert "<4E16>" 1 "h<00E9>llo" -> "h<4E16><00E9>llo" TRUE
+insert "!" 100 "h<00E9>llo" -> "h<00E9>llo!" TRUE
+insert "!" 0 "" -> "!" TRUE
+insert "cd" 1 "ab" -> "ab" FALSE
+insert "c" 1 "ab" -> "acb" TRUE
+valid "a{FF}b{E2}{82}c" -> "a<FFFD>b<FFFD>c" TRUE 9
+valid "{F0}{9F}" -> "<FFFD>" TRUE 3
+valid "{C0}{80}" -> "<FFFD><FFFD>" TRUE 6
+valid "{ED}{A0}{80}" -> "<FFFD><FFFD><FFFD>" TRUE 9
+valid "<10FFFF>" -> "<10FFFF>" TRUE 4
+valid "ab{FF}" -> "ab" FALSE 5

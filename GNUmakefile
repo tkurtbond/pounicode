@@ -9,8 +9,8 @@
 # each in <triple>/<variant>/ there), where other repos' poc makefiles find
 # it with -library-path. `make uninstall` removes what it wrote.
 #
-# `make tables` regenerates src/Unicode.Mod from its template,
-# tools/Unicode.Mod.in, and the UCD, and `make data` the tests' expected
+# `make tables` regenerates each src/<Module>.Mod that has a template,
+# tools/<Module>.Mod.in, from it and the UCD, and `make data` the tests' expected
 # output that comes from the UCD; both are checked in, so that building and
 # testing need no Python.
 
@@ -31,8 +31,9 @@ VARIANTS := $(MODELS) $(addsuffix -g,$(MODELS))
 SRCS := $(LIBMODS:%=src/%.Mod)
 TESTS := $(patsubst test/%.Mod,%,$(wildcard test/*Test.Mod))
 TEST_SRCS := $(filter-out $(TESTS:%=test/%.Mod),$(wildcard test/*.Mod))
+GENERATED := $(patsubst tools/%.Mod.in,%,$(wildcard tools/*.Mod.in))
 
-.PHONY: all check check-o2 check-oc install uninstall clean tables data FORCE
+.PHONY: all check check-o2 check-oc install uninstall clean tables data FORCE $(GENERATED:%=table-%)
 .SECONDEXPANSION:
 
 all: $(MODELS:%=$(BUILD)/%/stamp)
@@ -72,10 +73,13 @@ $(BUILD)/%.passed: $(BUILD)/$$(dir $$*)stamp $(TEST_SRCS) test/$$(notdir $$*).Mo
 	diff -u test/$(notdir $*).expected $(BUILD)/$*.out
 	touch $@
 
-tables:
+
+tables: $(GENERATED:%=table-%)
+
+$(GENERATED:%=table-%): table-%:
 	mkdir -p $(BUILD)
-	$(PYTHON) -I tools/unicode-tables.py tools/Unicode.Mod.in $(UCD) > $(BUILD)/Unicode.Mod.new
-	mv $(BUILD)/Unicode.Mod.new src/Unicode.Mod
+	$(PYTHON) -I tools/unicode-tables.py tools/$*.Mod.in $(UCD) > $(BUILD)/$*.Mod.new
+	mv $(BUILD)/$*.Mod.new src/$*.Mod
 
 data:
 	mkdir -p $(BUILD)

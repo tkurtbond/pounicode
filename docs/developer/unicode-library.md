@@ -610,23 +610,49 @@ functions do that byte operations cannot.
     Turkic folding.
   - **Result length:** each procedure has a companion that gives the
     length its result needs, so a caller can allocate a
-    `POINTER TO ARRAY OF CHAR` of the right size.
+    `POINTER TO ARRAY OF CHAR` of the right size. A result that does not
+    fit makes the procedure return `FALSE`, with `d` holding the runes
+    that do (a rune that expands to several may be cut short).
+  - **Title case:** the first cased rune of each word goes to title
+    case and the rest to lower case. A word is a run of letters, marks,
+    numbers, cased runes and the apostrophes `'` and U+2019, so
+    "o'neil" becomes "O'neil" (CPython gives "O'Neil"). This is a
+    simple rule, not UAX #29's word boundaries.
+  - **Fold:** `Fold(s, d, language)` and `FoldLength` give the full case
+    folding that `EqualFold` compares, for a caller that keys a table
+    by it.
+  - **Invalid input** passes through every case mapping unchanged.
+  - **Tables:** `SpecialCasing.txt`'s entries, the full foldings
+    (`CaseFolding.txt` status `F`, and `T` for Turkic) and the context
+    the conditions need (Case_Ignorable, Soft_Dotted, the combining
+    classes, Cased from `Unicode`) are private to `Utf8Strings`, which
+    is generated from `tools/Utf8Strings.Mod.in` as `Unicode` is
+    (section 5.3). There are 281 special entries, only those that
+    differ from the simple mapping or that must override it; the
+    longest mapping is 3 runes. `Utf8Strings.o` is 37 KB under `-O2`
+    and 39 KB under `-OC`.
 - **Comparison without case.**
   - `EqualFold(a, b)` and `CompareFold(a, b)` use full case folding, so
     `"STRASSE"` equals `"straße"`. Go's `EqualFold` does not do this,
     because it uses simple folding.
-  - Ordering stays by code point. Collation for a language is a separate
-    matter (section 5.6).
+  - Ordering stays by code point of the foldings. Collation for a
+    language is a separate matter (section 5.6). An invalid byte comes
+    before every rune and equals only the same byte.
 - **Searching:** `IndexRune`, `LastIndexRune`, `Index` (of a substring,
   which is plain byte search, because a valid UTF-8 pattern can match
   only at a character boundary),
   and `ContainsRune`.
-- **Trimming and splitting:** `TrimSpace` and `Fields` use
-  `Unicode.IsSpace`, so U+00A0 and U+3000 count as spaces.
+- **Trimming and splitting:** `TrimSpace` and `NextField` use
+  `Unicode.IsSpace`, so U+00A0 and U+3000 count as spaces. A procedure
+  cannot return a list, so Go's `Fields` became an iterator:
+  `NextField(s, i, start, end)` finds the next field at or after byte
+  `i` and moves `i` past it.
 - **Rune positions:** `Extract`, `Delete` and `Insert` by rune index, as
-  A2's `UTF8Strings` has them, built on `Utf8.Offset`.
+  A2's `UTF8Strings` has them. A position past the end means the end.
 - **Invalid input:** `ToValid(s, d)` replaces each maximal invalid
-  subpart with U+FFFD.
+  subpart with U+FFFD; `ValidLength` gives the size of its result.
+- **Arguments:** a source and a destination must be different arrays
+  (`ASSERT` 21), and positions and counts must not be negative (20).
 
 ### 5.5 `Utf8Files`: input, output and other encodings
 

@@ -1,0 +1,583 @@
+MODULE Utf8Strings;
+(* Whole UTF-8 strings (docs/developer/unicode-library.md, section 5.4):
+   full case mapping, comparison without case, searching, trimming,
+   positions counted in runes, and repair.
+
+   src/Utf8Strings.Mod is generated: tools/unicode-tables.py writes it
+   from tools/Utf8Strings.Mod.in and the Unicode Character Database.
+   Edit the template, not src/Utf8Strings.Mod, and run make tables.
+
+   A string ends at its first 0X or at the end of its array. A procedure
+   that writes a result to d replaces what d held and ends it with a 0X;
+   it returns FALSE when the result and the 0X do not fit, and d then
+   holds the runes that do. Each has a companion, ...Length, that gives
+   the bytes the result needs, not counting the 0X. The source and the
+   destination must be different arrays.
+
+   Case mapping uses SpecialCasing.txt as well as the simple mappings, so
+   a rune can become several (U+00DF to SS) or none. Its conditions are
+   tested against the source string: final sigma for every language, and
+   the turkish, azeri and lithuanian rules for those languages. Bytes
+   that are not UTF-8 pass through unchanged.
+
+   ASSERT numbers:
+     20  a position or a count below 0
+     21  the source and the destination are the same array *)
+
+  IMPORT SYSTEM, Utf8, Unicode;
+
+  CONST
+(*@CONSTANTS@*)
+
+    (* What NextFolded gives at the end of a string. A byte of invalid
+       input gives ORD(byte) - 256, from -128 to -1. *)
+    endOfText = -1000;
+
+  TYPE
+    Mapping = ARRAY longestSpecial OF Utf8.Rune;
+
+    (* rune maps to mapping[0..length-1] for kind, in language (0: in
+       every language), when condition holds (0: always) *)
+    Special = RECORD
+      rune: Utf8.Rune;
+      kind, language, condition, length: INTEGER;
+      mapping: Mapping
+    END;
+(*@TYPES@*)
+
+    (* A string's full case folding, a rune at a time *)
+    Folder = RECORD
+      i, end: LONGINT;          (* the next byte, and the string's end *)
+      runes: Mapping;           (* runes[k..n-1] are still to come *)
+      k, n: INTEGER;
+      byte, bytesEnd: LONGINT   (* invalid bytes still to come *)
+    END;
+
+  CONST
+    (* specials is sorted by rune and kind, with a language's entries
+       before the general ones. The other tables are as Unicode's: the
+       start and end + 1 of each range, or lo * 256 + value for each run. *)
+(*@TABLES@*)
+
+  (* The length of s: up to its first 0X, or all of it *)
+  PROCEDURE Length(s-: ARRAY OF CHAR): LONGINT;
+    VAR n: LONGINT;
+  BEGIN
+    n := 0;
+    WHILE (n < LEN(s)) & (s[n] # 0X) DO INC(n) END;
+    RETURN n
+  END Length;
+
+  PROCEDURE Same(a-, b-: ARRAY OF CHAR): BOOLEAN;
+  BEGIN
+    RETURN SYSTEM.ADR(a) = SYSTEM.ADR(b)
+  END Same;
+
+  (* The value of the run that holds r *)
+  PROCEDURE RunValue(runs-: ARRAY OF Utf8.Rune; r: Utf8.Rune): INTEGER;
+    VAR key: Utf8.Rune; lo, hi, mid: LONGINT;
+  BEGIN
+    key := r * 256 + 255; lo := 0; hi := LEN(runs) - 1;
+    WHILE lo < hi DO
+      mid := (lo + hi + 1) DIV 2;
+      IF runs[mid] <= key THEN lo := mid ELSE hi := mid - 1 END
+    END;
+    RETURN SHORT(runs[lo] MOD 256)
+  END RunValue;
+
+  (* r is in one of the ranges *)
+  PROCEDURE InRanges(bounds-: ARRAY OF Utf8.Rune; r: Utf8.Rune): BOOLEAN;
+    VAR lo, hi, mid: LONGINT;
+  BEGIN
+    IF (r < bounds[0]) OR (r >= bounds[LEN(bounds) - 1]) THEN RETURN FALSE END;
+    lo := 0; hi := LEN(bounds) - 1;
+    WHILE lo < hi DO
+      mid := (lo + hi + 1) DIV 2;
+      IF bounds[mid] <= r THEN lo := mid ELSE hi := mid - 1 END
+    END;
+    RETURN ~ODD(lo)
+  END InRanges;
+
+  (* The canonical combining class: 0 for a base character, 230 for a
+     mark above *)
+  PROCEDURE CombiningClass(r: Utf8.Rune): INTEGER;
+  BEGIN
+    IF (r < 0) OR (r > Utf8.maxRune) THEN RETURN 0 END;
+    RETURN RunValue(combiningRuns, r)
+  END CombiningClass;
+
+  PROCEDURE Cased(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Unicode.IsUppercase(r) OR Unicode.IsLowercase(r)
+      OR (Unicode.Category(r) = Unicode.Lt)
+  END Cased;
+
+  (* The conditions of the Unicode Standard's table 3-17, for the rune
+     s[i..next-1] of the string s[0..end-1] *)
+
+  (* Before: a cased rune, then case-ignorable runes. After: not
+     case-ignorable runes and then a cased rune. *)
+  PROCEDURE FinalSigma(s-: ARRAY OF CHAR; i, next, end: LONGINT): BOOLEAN;
+    VAR r: Utf8.Rune; ok: BOOLEAN;
+  BEGIN
+    (* a rune can be both cased and case-ignorable, so cased is tested
+       first: it ends the search *)
+    LOOP
+      IF i = 0 THEN RETURN FALSE END;
+      ok := Utf8.DecodeLast(s, i, r);
+      IF Cased(r) THEN EXIT END;
+      IF ~InRanges(caseIgnorable, r) THEN RETURN FALSE END
+    END;
+    i := next;
+    WHILE i < end DO
+      ok := Utf8.Decode(s, i, r);
+      IF Cased(r) THEN RETURN FALSE END;
+      IF ~InRanges(caseIgnorable, r) THEN RETURN TRUE END
+    END;
+    RETURN TRUE
+  END FinalSigma;
+
+  (* Before: a rune that after says (Soft_Dotted, or I), then no rune of
+     combining class 0 or 230 *)
+  PROCEDURE After(s-: ARRAY OF CHAR; i: LONGINT; condition: INTEGER): BOOLEAN;
+    VAR r: Utf8.Rune; c: INTEGER; ok: BOOLEAN;
+  BEGIN
+    WHILE i > 0 DO
+      ok := Utf8.DecodeLast(s, i, r);
+      IF (condition = afterSoftDotted) & InRanges(softDotted, r)
+        OR (condition = afterI) & (r = 49H) THEN
+        RETURN TRUE
+      END;
+      c := CombiningClass(r);
+      IF (c = 0) OR (c = 230) THEN RETURN FALSE END
+    END;
+    RETURN FALSE
+  END After;
+
+  (* After: runes of combining class neither 0 nor 230, then (More_Above)
+     a rune of class 230 or (Before_Dot) U+0307 *)
+  PROCEDURE Before(s-: ARRAY OF CHAR; i, end: LONGINT; condition: INTEGER): BOOLEAN;
+    VAR r: Utf8.Rune; c: INTEGER; ok: BOOLEAN;
+  BEGIN
+    WHILE i < end DO
+      ok := Utf8.Decode(s, i, r);
+      c := CombiningClass(r);
+      IF (condition = beforeDot) & (r = 307H) THEN RETURN TRUE END;
+      IF c = 230 THEN RETURN condition = moreAbove END;
+      IF c = 0 THEN RETURN FALSE END
+    END;
+    RETURN FALSE
+  END Before;
+
+  PROCEDURE Holds(condition: INTEGER; s-: ARRAY OF CHAR; i, next, end: LONGINT): BOOLEAN;
+    VAR result: BOOLEAN;
+  BEGIN
+    CASE ABS(condition) OF
+      0: RETURN TRUE
+    | finalSigma: result := FinalSigma(s, i, next, end)
+    | afterSoftDotted, afterI: result := After(s, i, ABS(condition))
+    | moreAbove, beforeDot: result := Before(s, next, end, ABS(condition))
+    END;
+    RETURN result = (condition > 0)
+  END Holds;
+
+  (* The full mapping of kind for the rune r at s[i..next-1], if
+     SpecialCasing.txt or CaseFolding.txt gives one: m[0..n-1] *)
+  PROCEDURE FindSpecial(kind, language: INTEGER; r: Utf8.Rune;
+    s-: ARRAY OF CHAR; i, next, end: LONGINT; VAR m: Mapping; VAR n: INTEGER): BOOLEAN;
+    VAR lo, hi, mid: LONGINT;
+  BEGIN
+    IF (r < specials[0].rune) OR (r > specials[LEN(specials) - 1].rune) THEN RETURN FALSE END;
+    lo := 0; hi := LEN(specials);
+    WHILE lo < hi DO
+      mid := (lo + hi) DIV 2;
+      IF specials[mid].rune < r THEN lo := mid + 1 ELSE hi := mid END
+    END;
+    WHILE (lo < LEN(specials)) & (specials[lo].rune = r) DO
+      IF (specials[lo].kind = kind)
+        & ((specials[lo].language = 0) OR (specials[lo].language = language))
+        & Holds(specials[lo].condition, s, i, next, end) THEN
+        m := specials[lo].mapping; n := specials[lo].length;
+        RETURN TRUE
+      END;
+      INC(lo)
+    END;
+    RETURN FALSE
+  END FindSpecial;
+
+  PROCEDURE Simple(kind: INTEGER; r: Utf8.Rune): Utf8.Rune;
+    VAR result: Utf8.Rune;
+  BEGIN
+    CASE kind OF
+      upper: result := Unicode.ToUpper(r)
+    | lower: result := Unicode.ToLower(r)
+    | title: result := Unicode.ToTitle(r)
+    | fold: result := Unicode.Fold(r)
+    END;
+    RETURN result
+  END Simple;
+
+  (* A rune of a word, for ToTitle *)
+  PROCEDURE InWord(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Unicode.IsLetter(r) OR Unicode.IsMark(r) OR Unicode.IsNumber(r)
+      OR (r = 27H) OR (r = 2019H) OR Cased(r)
+  END InWord;
+
+  (* Add r to the result: size counts its bytes, and if write, it goes to
+     d[o] while it and a 0X fit *)
+  PROCEDURE Put(r: Utf8.Rune; write: BOOLEAN; VAR d: ARRAY OF CHAR;
+    VAR o, size: LONGINT; VAR fits: BOOLEAN);
+    VAR n: INTEGER;
+  BEGIN
+    n := Utf8.Size(r); INC(size, n);
+    IF write & fits THEN
+      IF o + n < LEN(d) THEN fits := Utf8.Encode(r, d, o) ELSE fits := FALSE END
+    END
+  END Put;
+
+  (* Bytes s[a..b-1] to the result, as Put *)
+  PROCEDURE PutBytes(s-: ARRAY OF CHAR; a, b: LONGINT; write: BOOLEAN;
+    VAR d: ARRAY OF CHAR; VAR o, size: LONGINT; VAR fits: BOOLEAN);
+  BEGIN
+    INC(size, b - a);
+    IF write & fits THEN
+      IF o + b - a < LEN(d) THEN
+        WHILE a < b DO d[o] := s[a]; INC(o); INC(a) END
+      ELSE
+        fits := FALSE
+      END
+    END
+  END PutBytes;
+
+  (* End the result in d with a 0X *)
+  PROCEDURE Finish(write: BOOLEAN; VAR d: ARRAY OF CHAR; o, size: LONGINT; VAR fits: BOOLEAN);
+  BEGIN
+    IF write THEN
+      IF LEN(d) > 0 THEN d[o] := 0X ELSE fits := size = 0 END
+    END
+  END Finish;
+
+  (* Map s by kind into d if write; title maps the first cased rune of
+     each word to title case and the rest of s to lower case. The result
+     is the bytes it needs. NextFolded must give what this gives for
+     fold. *)
+  PROCEDURE MapCase(s-: ARRAY OF CHAR; kind, language: INTEGER; write: BOOLEAN;
+    VAR d: ARRAY OF CHAR; VAR fits: BOOLEAN): LONGINT;
+    VAR i, start, end, o, size: LONGINT; r: Utf8.Rune; m: Mapping;
+      k, n, j: INTEGER; inWord, titled: BOOLEAN;
+  BEGIN
+    i := 0; end := Length(s); o := 0; size := 0; fits := TRUE;
+    inWord := FALSE; titled := FALSE;
+    WHILE i < end DO
+      start := i;
+      IF Utf8.Decode(s, i, r) THEN
+        k := kind;
+        IF kind = title THEN
+          k := lower;
+          IF ~InWord(r) THEN inWord := FALSE
+          ELSE
+            IF ~inWord THEN inWord := TRUE; titled := FALSE END;
+            IF ~titled & Cased(r) THEN k := title; titled := TRUE END
+          END
+        END;
+        IF FindSpecial(k, language, r, s, start, i, end, m, n) THEN
+          FOR j := 0 TO n - 1 DO Put(m[j], write, d, o, size, fits) END
+        ELSE
+          Put(Simple(k, r), write, d, o, size, fits)
+        END
+      ELSE
+        inWord := FALSE;
+        PutBytes(s, start, i, write, d, o, size, fits)
+      END
+    END;
+    Finish(write, d, o, size, fits);
+    RETURN size
+  END MapCase;
+
+  (* s in upper case, in language: one of Unicode's language constants *)
+  PROCEDURE ToUpper*(s-: ARRAY OF CHAR; VAR d: ARRAY OF CHAR; language: INTEGER): BOOLEAN;
+    VAR size: LONGINT; fits: BOOLEAN;
+  BEGIN
+    ASSERT(~Same(s, d), 21);
+    size := MapCase(s, upper, language, TRUE, d, fits);
+    RETURN fits
+  END ToUpper;
+
+  PROCEDURE UpperLength*(s-: ARRAY OF CHAR; language: INTEGER): LONGINT;
+    VAR none: ARRAY 1 OF CHAR; fits: BOOLEAN;
+  BEGIN
+    RETURN MapCase(s, upper, language, FALSE, none, fits)
+  END UpperLength;
+
+  PROCEDURE ToLower*(s-: ARRAY OF CHAR; VAR d: ARRAY OF CHAR; language: INTEGER): BOOLEAN;
+    VAR size: LONGINT; fits: BOOLEAN;
+  BEGIN
+    ASSERT(~Same(s, d), 21);
+    size := MapCase(s, lower, language, TRUE, d, fits);
+    RETURN fits
+  END ToLower;
+
+  PROCEDURE LowerLength*(s-: ARRAY OF CHAR; language: INTEGER): LONGINT;
+    VAR none: ARRAY 1 OF CHAR; fits: BOOLEAN;
+  BEGIN
+    RETURN MapCase(s, lower, language, FALSE, none, fits)
+  END LowerLength;
+
+  (* The first cased rune of each word in title case, and the rest in lower
+     case. A word is a run of letters, marks, numbers, cased runes (such
+     as U+24B6, circled A) and the apostrophes ' and U+2019: a simple
+     rule, not the word boundaries of UAX #29. *)
+  PROCEDURE ToTitle*(s-: ARRAY OF CHAR; VAR d: ARRAY OF CHAR; language: INTEGER): BOOLEAN;
+    VAR size: LONGINT; fits: BOOLEAN;
+  BEGIN
+    ASSERT(~Same(s, d), 21);
+    size := MapCase(s, title, language, TRUE, d, fits);
+    RETURN fits
+  END ToTitle;
+
+  PROCEDURE TitleLength*(s-: ARRAY OF CHAR; language: INTEGER): LONGINT;
+    VAR none: ARRAY 1 OF CHAR; fits: BOOLEAN;
+  BEGIN
+    RETURN MapCase(s, title, language, FALSE, none, fits)
+  END TitleLength;
+
+  (* s's full case folding, as EqualFold compares it: U+00DF to ss *)
+  PROCEDURE Fold*(s-: ARRAY OF CHAR; VAR d: ARRAY OF CHAR; language: INTEGER): BOOLEAN;
+    VAR size: LONGINT; fits: BOOLEAN;
+  BEGIN
+    ASSERT(~Same(s, d), 21);
+    size := MapCase(s, fold, language, TRUE, d, fits);
+    RETURN fits
+  END Fold;
+
+  PROCEDURE FoldLength*(s-: ARRAY OF CHAR; language: INTEGER): LONGINT;
+    VAR none: ARRAY 1 OF CHAR; fits: BOOLEAN;
+  BEGIN
+    RETURN MapCase(s, fold, language, FALSE, none, fits)
+  END FoldLength;
+
+  PROCEDURE StartFolding(s-: ARRAY OF CHAR; VAR f: Folder);
+  BEGIN
+    f.i := 0; f.end := Length(s); f.k := 0; f.n := 0; f.byte := 0; f.bytesEnd := 0
+  END StartFolding;
+
+  (* The next rune of s's full case folding, the next byte of invalid
+     input as ORD(byte) - 256, or endOfText *)
+  PROCEDURE NextFolded(s-: ARRAY OF CHAR; language: INTEGER; VAR f: Folder): Utf8.Rune;
+    VAR start: LONGINT; r: Utf8.Rune;
+  BEGIN
+    LOOP
+      IF f.k < f.n THEN INC(f.k); RETURN f.runes[f.k - 1] END;
+      IF f.byte < f.bytesEnd THEN INC(f.byte); RETURN ORD(s[f.byte - 1]) - 256 END;
+      IF f.i >= f.end THEN RETURN endOfText END;
+      start := f.i; f.k := 0;
+      IF Utf8.Decode(s, f.i, r) THEN
+        IF ~FindSpecial(fold, language, r, s, start, f.i, f.end, f.runes, f.n) THEN
+          f.runes[0] := Unicode.Fold(r); f.n := 1
+        END
+      ELSE
+        f.n := 0; f.byte := start; f.bytesEnd := f.i
+      END
+    END
+  END NextFolded;
+
+  (* Compare a and b by their full case foldings, in language, rune by
+     rune: -1, 0 or 1 as a is before, equal to or after b. Invalid bytes
+     come before every rune, and are equal only to the same bytes. *)
+  PROCEDURE CompareFold*(a-, b-: ARRAY OF CHAR; language: INTEGER): INTEGER;
+    VAR fa, fb: Folder; x, y: Utf8.Rune;
+  BEGIN
+    StartFolding(a, fa); StartFolding(b, fb);
+    LOOP
+      x := NextFolded(a, language, fa); y := NextFolded(b, language, fb);
+      IF x < y THEN RETURN -1
+      ELSIF x > y THEN RETURN 1
+      ELSIF x = endOfText THEN RETURN 0
+      END
+    END
+  END CompareFold;
+
+  (* a and b are the same apart from case: "STRASSE" and "straße" *)
+  PROCEDURE EqualFold*(a-, b-: ARRAY OF CHAR; language: INTEGER): BOOLEAN;
+  BEGIN
+    RETURN CompareFold(a, b, language) = 0
+  END EqualFold;
+
+  (* The byte index of the first r in s, or -1. Utf8.error finds invalid
+     input as well, which decodes to it. *)
+  PROCEDURE IndexRune*(s-: ARRAY OF CHAR; r: Utf8.Rune): LONGINT;
+    VAR i, start, end: LONGINT; x: Utf8.Rune; ok: BOOLEAN;
+  BEGIN
+    i := 0; end := Length(s);
+    WHILE i < end DO
+      start := i; ok := Utf8.Decode(s, i, x);
+      IF x = r THEN RETURN start END
+    END;
+    RETURN -1
+  END IndexRune;
+
+  (* The byte index of the last r in s, or -1 *)
+  PROCEDURE LastIndexRune*(s-: ARRAY OF CHAR; r: Utf8.Rune): LONGINT;
+    VAR i: LONGINT; x: Utf8.Rune; ok: BOOLEAN;
+  BEGIN
+    i := Length(s);
+    WHILE i > 0 DO
+      ok := Utf8.DecodeLast(s, i, x);
+      IF x = r THEN RETURN i END
+    END;
+    RETURN -1
+  END LastIndexRune;
+
+  PROCEDURE ContainsRune*(s-: ARRAY OF CHAR; r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN IndexRune(s, r) >= 0
+  END ContainsRune;
+
+  (* The byte index of the first pattern in s, or -1; 0 if pattern is
+     empty. A byte search: in valid UTF-8, a valid pattern can match only
+     where a rune starts. *)
+  PROCEDURE Index*(s-, pattern-: ARRAY OF CHAR): LONGINT;
+    VAR i, k, n, m: LONGINT;
+  BEGIN
+    n := Length(s); m := Length(pattern);
+    FOR i := 0 TO n - m DO
+      k := 0;
+      WHILE (k < m) & (s[i + k] = pattern[k]) DO INC(k) END;
+      IF k = m THEN RETURN i END
+    END;
+    RETURN -1
+  END Index;
+
+  (* The rune at s[i] is Unicode.IsSpace, and next is after it *)
+  PROCEDURE SpaceAt(s-: ARRAY OF CHAR; i: LONGINT; VAR next: LONGINT): BOOLEAN;
+    VAR r: Utf8.Rune;
+  BEGIN
+    next := i;
+    RETURN Utf8.Decode(s, next, r) & Unicode.IsSpace(r)
+  END SpaceAt;
+
+  (* Remove the runes at the start and end of s that are
+     Unicode.IsSpace *)
+  PROCEDURE TrimSpace*(VAR s: ARRAY OF CHAR);
+    VAR a, b, j, k, end: LONGINT; r: Utf8.Rune;
+  BEGIN
+    end := Length(s); a := 0;
+    WHILE (a < end) & SpaceAt(s, a, j) DO a := j END;
+    b := end;
+    LOOP
+      IF b <= a THEN EXIT END;
+      j := b;
+      IF ~Utf8.DecodeLast(s, j, r) OR ~Unicode.IsSpace(r) THEN EXIT END;
+      b := j
+    END;
+    IF (a = 0) & (b = end) THEN RETURN END;
+    FOR k := 0 TO b - a - 1 DO s[k] := s[a + k] END;
+    s[b - a] := 0X
+  END TrimSpace;
+
+  (* The next field of s at or after byte i: a run of runes that are not
+     Unicode.IsSpace, from byte start to end - 1. i moves past it. FALSE
+     if there are no more. *)
+  PROCEDURE NextField*(s-: ARRAY OF CHAR; VAR i, start, end: LONGINT): BOOLEAN;
+    VAR length, j: LONGINT; r: Utf8.Rune; ok: BOOLEAN;
+  BEGIN
+    ASSERT(i >= 0, 20);
+    length := Length(s);
+    WHILE (i < length) & SpaceAt(s, i, j) DO i := j END;
+    IF i >= length THEN RETURN FALSE END;
+    start := i;
+    WHILE (i < length) & ~SpaceAt(s, i, j) DO ok := Utf8.Decode(s, i, r) END;
+    end := i;
+    RETURN TRUE
+  END NextField;
+
+  (* The byte index n runes after byte i, or the end of s if there are
+     fewer *)
+  PROCEDURE Skip(s-: ARRAY OF CHAR; i, end, n: LONGINT): LONGINT;
+    VAR r: Utf8.Rune; ok: BOOLEAN;
+  BEGIN
+    WHILE (n > 0) & (i < end) DO ok := Utf8.Decode(s, i, r); DEC(n) END;
+    RETURN i
+  END Skip;
+
+  (* Runes pos..pos+n-1 of s, or as many of them as there are, to d.
+     Runes are counted as Utf8.Count counts them. *)
+  PROCEDURE Extract*(s-: ARRAY OF CHAR; pos, n: LONGINT; VAR d: ARRAY OF CHAR): BOOLEAN;
+    VAR a, b, i, end, o, size: LONGINT; r: Utf8.Rune; fits, ok: BOOLEAN;
+  BEGIN
+    ASSERT((pos >= 0) & (n >= 0), 20);
+    ASSERT(~Same(s, d), 21);
+    end := Length(s);
+    a := Skip(s, 0, end, pos); b := Skip(s, a, end, n);
+    o := 0; size := 0; fits := TRUE;
+    WHILE a < b DO
+      i := a; ok := Utf8.Decode(s, i, r);
+      PutBytes(s, a, i, TRUE, d, o, size, fits);
+      a := i
+    END;
+    Finish(TRUE, d, o, size, fits);
+    RETURN fits
+  END Extract;
+
+  (* Remove runes pos..pos+n-1 from s, or as many of them as there are *)
+  PROCEDURE Delete*(VAR s: ARRAY OF CHAR; pos, n: LONGINT);
+    VAR a, b, end: LONGINT;
+  BEGIN
+    ASSERT((pos >= 0) & (n >= 0), 20);
+    end := Length(s);
+    a := Skip(s, 0, end, pos); b := Skip(s, a, end, n);
+    IF a = b THEN RETURN END;
+    WHILE b < end DO s[a] := s[b]; INC(a); INC(b) END;
+    s[a] := 0X
+  END Delete;
+
+  (* Insert source into s before rune pos of s, or at its end if s has
+     fewer runes. FALSE, with s unchanged, if the result and a 0X do not
+     fit. *)
+  PROCEDURE Insert*(source-: ARRAY OF CHAR; pos: LONGINT; VAR s: ARRAY OF CHAR): BOOLEAN;
+    VAR a, k, m, end: LONGINT;
+  BEGIN
+    ASSERT(pos >= 0, 20);
+    ASSERT(~Same(source, s), 21);
+    end := Length(s); m := Length(source);
+    IF end + m >= LEN(s) THEN RETURN FALSE END;
+    a := Skip(s, 0, end, pos);
+    s[end + m] := 0X;
+    FOR k := end - 1 TO a BY -1 DO s[k + m] := s[k] END;
+    FOR k := 0 TO m - 1 DO s[a + k] := source[k] END;
+    RETURN TRUE
+  END Insert;
+
+  (* Map s to d, each maximal invalid subpart becoming Utf8.error *)
+  PROCEDURE Repair(s-: ARRAY OF CHAR; write: BOOLEAN; VAR d: ARRAY OF CHAR; VAR fits: BOOLEAN): LONGINT;
+    VAR i, start, end, o, size: LONGINT; r: Utf8.Rune;
+  BEGIN
+    i := 0; end := Length(s); o := 0; size := 0; fits := TRUE;
+    WHILE i < end DO
+      start := i;
+      IF Utf8.Decode(s, i, r) THEN PutBytes(s, start, i, write, d, o, size, fits)
+      ELSE Put(Utf8.error, write, d, o, size, fits)
+      END
+    END;
+    Finish(write, d, o, size, fits);
+    RETURN size
+  END Repair;
+
+  (* s with each maximal invalid subpart replaced by U+FFFD, so that d is
+     valid UTF-8 *)
+  PROCEDURE ToValid*(s-: ARRAY OF CHAR; VAR d: ARRAY OF CHAR): BOOLEAN;
+    VAR size: LONGINT; fits: BOOLEAN;
+  BEGIN
+    ASSERT(~Same(s, d), 21);
+    size := Repair(s, TRUE, d, fits);
+    RETURN fits
+  END ToValid;
+
+  PROCEDURE ValidLength*(s-: ARRAY OF CHAR): LONGINT;
+    VAR none: ARRAY 1 OF CHAR; fits: BOOLEAN;
+  BEGIN
+    RETURN Repair(s, FALSE, none, fits)
+  END ValidLength;
+
+END Utf8Strings.
