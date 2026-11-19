@@ -43,8 +43,11 @@ plan.
 ## Language rules
 
 - **`Utf8.Rune` is `SYSTEM.INT32`**, 4 bytes under both size models.
-  Clients use it without importing `SYSTEM`. Under `-OC` a `LONGINT`
-  assigned to a `Rune` needs `SHORT`.
+  Clients use it without importing `SYSTEM`. An `INTEGER` assigns to a
+  `Rune` under both models, but a `LONGINT` does not under `-OC`, and
+  `SHORT` is no portable fix: under `-O2` it makes a 16-bit `INTEGER`,
+  silently truncating. Compute code points in `Rune` (or `INTEGER`)
+  variables, not `LONGINT`.
 - **Functions cannot return records or arrays** in poc; they come back
   through a `VAR` parameter.
 - **The extensions used:** structured constants (`T{...}`) for the

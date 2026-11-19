@@ -145,4 +145,7 @@ its own, written when a program needs it.
 
 ## State
 
-- 2026-11-19: plan written. Phase 1 next.
+- 2026-11-19: plan written.
+- 2026-11-19: Phase 1 done. `Utf8` passes its tests under `-O2` and
+  `-OC`: 60 decoding traces (checked against CPython's decoder), all
+  1,112,064 scalar values, 2,309 refusals. Phase 2 next.
