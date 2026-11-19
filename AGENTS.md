@@ -98,7 +98,8 @@ Documentation is Markdown in `docs/` (design notes and reports in
 - `make` builds the library under both size models in `build/`.
 - `make check` builds each test program in `test/` on the library,
   under both models, and compares its output with
-  `test/<Test>.expected`. The makefile unexports `POC_LIBRARY_PATH`, so
+  `test/<Test>.expected` and its standard error with
+  `test/<Test>.errors` (empty when there is no such file). The makefile unexports `POC_LIBRARY_PATH`, so
   an installed `pounicode` is never tested in place of this checkout.
   A test is `test/<Name>Test.Mod`; other modules in `test/`, such as
   `Escapes` (strings written in ASCII), are shared by the tests.

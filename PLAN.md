@@ -182,3 +182,8 @@ its own, written when a program needs it.
   library runs under both models; `make uninstall` removes only
   pounicode's files. README and design (§1, §7, §8, new §10) updated.
   `Unicode.o` is now 79 KB. All phases done.
+- 2026-11-19: `Utf8Files.ErrRune` added (design §9, decision 6).
+  `make check` now compares each test's standard error too, with
+  `test/<Test>.errors` or nothing; `Utf8FilesTest.errors` holds
+  `ErrRune`'s output. All 8 runs pass. `InRune` waits for `In.Peek` in
+  poc.

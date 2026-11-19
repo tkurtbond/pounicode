@@ -3,7 +3,8 @@ MODULE Utf8Files;
    (docs/developer/unicode-library.md, section 5.5).
 
    ReadRune, UnreadRune and WriteRune move runes on a Files.Rider, and
-   OutRune writes one to Out; Out.Char stays a byte. Invalid input reads
+   OutRune and ErrRune write one to Out and Err; Out.Char and Err.Char
+   stay bytes. Invalid input reads
    as Utf8.error, one for each maximal subpart, as Utf8.Decode gives it.
 
    Latin-1 and UTF-16 convert whole strings. A procedure that writes to
@@ -17,7 +18,7 @@ MODULE Utf8Files;
      20  a count outside its array
      21  the source and the destination are the same array *)
 
-  IMPORT SYSTEM, Files, Out, Utf8;
+  IMPORT SYSTEM, Files, Out, Err, Utf8;
 
   CONST
     bomSize = 3;
@@ -126,6 +127,14 @@ MODULE Utf8Files;
     Encode(x, bytes, n);
     FOR k := 0 TO n - 1 DO Out.Char(bytes[k]) END
   END OutRune;
+
+  (* x to Err, as WriteRune writes it *)
+  PROCEDURE ErrRune*(x: Utf8.Rune);
+    VAR bytes: ARRAY Utf8.maxSize OF CHAR; n, k: LONGINT;
+  BEGIN
+    Encode(x, bytes, n);
+    FOR k := 0 TO n - 1 DO Err.Char(bytes[k]) END
+  END ErrRune;
 
   (* Skip a byte order mark, EF BB BF, at r. FALSE, with r where it was,
      if there is none. *)

@@ -665,12 +665,15 @@ functions do that byte operations cannot.
   maximal subpart, as `Utf8.Decode` gives it. A 0X byte is the rune 0.
   There is also `UnreadRune(r)`, as Plan 9 has `Bungetrune`. It keeps
   no state: it reads up to four bytes before `r` and moves back over
-  the last segment, as `Utf8.DecodeLast` finds it. Readers for `In` and
+  the last segment, as `Utf8.DecodeLast` finds it. `InRune`, for `In`,
+  waits on `In.Peek` (section 9, decision 6); a reader for
   `Texts.Reader` would be similar, if wanted.
 - **Writing:** `WriteRune(VAR r: Files.Rider; x: Utf8.Rune)`, and
-  `OutRune(x)` to write to `Out`; a rune that is not `Utf8.ValidRune`
-  is written as U+FFFD. `Out.Char` must stay a byte, so the library
-  does not change it.
+  `OutRune(x)` and `ErrRune(x)` to write to `Out` and `Err`; a rune
+  that is not `Utf8.ValidRune` is written as U+FFFD. `Out.Char` and
+  `Err.Char` must stay bytes, so the library does not change them.
+  Both modules are unbuffered in poc, so the two streams interleave in
+  the order of the calls.
 - **Other encodings**, each converting a whole string and counting in
   `lost` what it could not convert. Results follow `Utf8Strings`: `d`
   ends with a 0X (a UTF-16 result with a 0 unit), `FALSE` when it does
@@ -912,6 +915,15 @@ The user answered the report's questions on 2026-11-19.
 4. **poc only:** the library uses structured constants and read-only
    parameters freely; there is no version for voc.
 5. **`docs/`** holds the repository's documents.
+6. **`ErrRune` and `InRune`** (2026-11-19, after the library was
+   built): `Utf8Files` gains `ErrRune`, writing to `Err` as `OutRune`
+   writes to `Out`. `InRune`, reading from `In`, waits for an `In.Peek`
+   in poc, which the user has asked Peaseblossom for. `In.Char` is the
+   only way to read a byte today, so an `InRune` on it would consume
+   the byte that ends an invalid sequence (the `x` of `E2 'x'`); with
+   `Peek` it leaves that byte for the next read, as `ReadRune` does.
+   A one-byte pushback inside `Utf8Files` was rejected: it would lose
+   that byte to a program that calls `In.Char` or `In.Line` next.
 
 ## 10. As built
 
@@ -937,7 +949,7 @@ What changed from sections 5.3 to 5.5:
   list.
 - **Added:** `Utf8Strings.Fold` and `FoldLength`, `ValidLength`;
   `Utf8Files.Unit` for UTF-16 code units, so clients need not import
-  `SYSTEM`.
+  `SYSTEM`; `Utf8Files.ErrRune` (section 9, decision 6).
 - **The tests:**
   - `Utf8Test`: the decoding traces checked against CPython, and every
     scalar value round-tripped.

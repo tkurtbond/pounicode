@@ -2,7 +2,8 @@
 #
 # `make` builds the library pounicode under both size models in build/;
 # `make check` builds each test program on the library under both and
-# compares its output with test/<Test>.expected.
+# compares its output with test/<Test>.expected, and its standard error
+# with test/<Test>.errors (empty if there is no such file).
 #
 # `make install` installs pounicode under both models, with and without
 # debug information, in $(POCLIBDIR), ~/.local/lib/poc by default (poc puts
@@ -65,12 +66,13 @@ check-oc: $(TESTS:%=$(BUILD)/OC/%.passed)
 # $* is <model>/<Test>. The test is built on the library, so it tests what
 # make install installs.
 $(BUILD)/%.passed: $(BUILD)/$$(dir $$*)stamp $(TEST_SRCS) test/$$(notdir $$*).Mod \
-  test/$$(notdir $$*).expected $(POC_STAMP)
+  test/$$(notdir $$*).expected $$(wildcard test/$$(notdir $$*).errors) $(POC_STAMP)
 	mkdir -p $(BUILD)/$(dir $*)
 	$(POC) -$(patsubst %/,%,$(dir $*)) -library-path $(BUILD)/$(dir $*) \
 	  -output-dir $(BUILD)/$(dir $*) -import-path test -o $(BUILD)/$* test/$(notdir $*).Mod
-	cd $(BUILD)/$(dir $*) && ./$(notdir $*) > $(notdir $*).out
+	cd $(BUILD)/$(dir $*) && ./$(notdir $*) > $(notdir $*).out 2> $(notdir $*).err
 	diff -u test/$(notdir $*).expected $(BUILD)/$*.out
+	diff -u $(or $(wildcard test/$(notdir $*).errors),/dev/null) $(BUILD)/$*.err
 	touch $@
 
 

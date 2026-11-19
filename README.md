@@ -12,7 +12,7 @@ point and text is UTF-8 everywhere else.
   parameter (`Unicode.noLanguage`, Turkish, Lithuanian), caseless
   comparison, searching, trimming, fields, positions, and repairing
   invalid UTF-8.
-- `Utf8Files`: runes on `Files` riders and `Out`, byte order marks, and
+- `Utf8Files`: runes on `Files` riders, `Out` and `Err`, byte order marks, and
   conversions between UTF-8 and Latin-1 or UTF-16.
 
 The design is [docs/developer/unicode-library.md](docs/developer/unicode-library.md),

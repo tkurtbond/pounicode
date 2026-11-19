@@ -3,9 +3,10 @@ MODULE Utf8FilesTest;
    build/<model>/ under make check, and deleted at the end. Strings are
    written as test/Escapes.Mod has them. The expected output was
    checked by hand, and the conversions against CPython's latin-1 and
-   utf-16-le codecs. *)
+   utf-16-le codecs. ErrRune's output, on standard error, is compared
+   with Utf8FilesTest.errors. *)
 
-  IMPORT SYSTEM, Files, Out, Utf8, Utf8Files, Escapes;
+  IMPORT SYSTEM, Files, Out, Err, Utf8, Utf8Files, Escapes;
 
   CONST
     name = "Utf8FilesTest.tmp";
@@ -121,7 +122,11 @@ MODULE Utf8FilesTest;
     Out.String("out [");
     Utf8Files.OutRune(41H); Utf8Files.OutRune(0E9H); Utf8Files.OutRune(4E16H);
     Utf8Files.OutRune(1F600H); Utf8Files.OutRune(-5);
-    Out.String("]"); Out.Ln
+    Out.String("]"); Out.Ln;
+    Err.String("err [");
+    Utf8Files.ErrRune(41H); Utf8Files.ErrRune(0E9H); Utf8Files.ErrRune(4E16H);
+    Utf8Files.ErrRune(1F600H); Utf8Files.ErrRune(-5); Utf8Files.ErrRune(0D800H);
+    Err.String("]"); Err.Ln
   END Output;
 
   PROCEDURE FromLatin1(t: ARRAY OF CHAR; VAR d: ARRAY OF CHAR);
