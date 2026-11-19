@@ -125,16 +125,21 @@ because Oberon cannot re-export constants, and `Unicode.Latin` must be
 
 - `ReadRune`, `UnreadRune` and `WriteRune` on `Files.Rider`, with
   `Utf8.none` at the end of the file and `Utf8.error` for invalid
-  input; `SkipBom`; `OutRune`.
+  input; `SkipBom`; `OutRune`. `UnreadRune` keeps no state: it decodes
+  backwards, as `Utf8.DecodeLast` does.
 
 ### Phase 4.2: Other encodings
 
 - Latin-1 and UTF-16 (surrogate pairs) to and from UTF-8, each
-  counting what it could not convert.
+  counting what it could not convert: `Latin1ToUtf8`, `Utf8ToLatin1`,
+  `Utf8ToUtf16` and `Utf16ToUtf8`, with `...Length` companions where
+  the size is not plain. A UTF-16 unit is `Utf8Files.Unit`
+  (`SYSTEM.CARD16`).
 
 ### Phase 4.3: `Utf8Files` tests
 
 - `test/Utf8FilesTest.Mod`, writing and reading files under `build/`.
+  `test/Escapes.Mod` holds what it shares with `Utf8StringsTest`.
 
 ## Phase 5: Installing and documenting
 
@@ -166,3 +171,8 @@ its own, written when a program needs it.
   positions, repair) passes under `-O2` and `-OC`; its expected output
   was checked by hand and its language-free case mappings against
   CPython. `Utf8Strings.o` is 37 KB (39 KB under `-OC`). Phase 4 next.
+- 2026-11-19: Phase 4 done. `Utf8FilesTest` (reading and unreading
+  valid and invalid files, BOMs, `OutRune`, the conversions) passes
+  under `-O2` and `-OC`; its expected output was checked by hand and
+  the conversions against CPython's codecs. `Utf8Files.o` is 11 KB.
+  Phase 5 next.

@@ -1,0 +1,41 @@
+written 26
+ 0:0061 1:00E9 3:4E16 6:1F600 10:FFFD 13:FFFD 16:FFFD 19:FFFD 20:FFFD 22:0078 23:FFFD 26:none eof TRUE
+unread
+ 23 22 20 19 16 13 10 6 3 1 0 0 0
+read again 4E16 3 4E16 6
+from inside a rune FFFD 8
+read {E0}{80}A
+ 0:FFFD 1:FFFD 2:0041 3:none eof TRUE
+read {E0}{A0}
+ 0:FFFD 2:none eof TRUE
+read {F4}{90}{80}{80}
+ 0:FFFD 1:FFFD 2:FFFD 3:FFFD 4:none eof TRUE
+read {ED}{9F}{BF}{ED}{A0}{80}
+ 0:D7FF 3:FFFD 4:FFFD 5:FFFD 6:none eof TRUE
+read {C2}
+ 0:FFFD 1:none eof TRUE
+read 
+ 0:none eof TRUE
+read {00}<10FFFF>
+ 0:0000 1:10FFFF 5:none eof TRUE
+bom {EF}{BB}{BF}h TRUE 3 0068
+bom {EF}{BB}{BF} TRUE 3 none
+bom hi FALSE 0 0068
+bom {EF}{BB} FALSE 0 FFFD
+bom  FALSE 0 none
+out [Aé世😀�]
+from latin-1 "caf{E9} {FF}{A0}<0001>" -> "caf<00E9> <00FF><00A0><0001>" TRUE 11
+from latin-1 "" -> "" TRUE 0
+from latin-1 "{E9}{E9}" -> "<00E9>" FALSE 4
+to latin-1 "caf<00E9> <4E16>{FF}<00FF>" -> "caf{E9} ??{FF}" TRUE lost 2
+to latin-1 "{E2}{82}x" -> "?x" TRUE lost 1
+to latin-1 "abcd" -> "abc" FALSE lost 0
+to utf-16 "a<00E9><4E16><1F600>{FF}<FFFF><10FFFF>" -> 0061 00E9 4E16 D83D DE00 FFFD FFFF DBFF DFFF TRUE n 9 lost 1 length 9 end TRUE
+to utf-16 "" -> TRUE n 0 lost 0 length 0 end TRUE
+to utf-16 "a<00E9><4E16><1F600>" -> 0061 00E9 4E16 FALSE n 3 lost 0 length 5 end TRUE
+to utf-16 "a<1F600>" -> 0061 D83D DE00 TRUE n 3 lost 0 length 3 end TRUE
+from utf-16 0068 D83D DE00 DC00 D800 0069 D800 -> "h<1F600><FFFD><FFFD>i<FFFD>" TRUE lost 3 length 15
+from utf-16 0068 D83D -> "h<FFFD>" TRUE lost 1 length 4
+from utf-16 -> "" TRUE lost 0 length 0
+from utf-16 0041 0000 0042 -> "A" TRUE lost 0 length 1
+from utf-16 0068 D83D DE00 -> "h" FALSE lost 0 length 5

@@ -100,6 +100,8 @@ Documentation is Markdown in `docs/` (design notes and reports in
   under both models, and compares its output with
   `test/<Test>.expected`. The makefile unexports `POC_LIBRARY_PATH`, so
   an installed `pounicode` is never tested in place of this checkout.
+  A test is `test/<Name>Test.Mod`; other modules in `test/`, such as
+  `Escapes` (strings written in ASCII), are shared by the tests.
 - `make install` and `make uninstall` handle `POCLIBDIR` (default
   `$(PREFIX)/lib/poc`, with `PREFIX` default `~/.local`).
 - Report test results as they are. If something was not run, say so.

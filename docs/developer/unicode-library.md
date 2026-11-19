@@ -657,21 +657,35 @@ functions do that byte operations cannot.
 ### 5.5 `Utf8Files`: input, output and other encodings
 
 - **Reading:** `ReadRune(VAR r: Files.Rider; VAR x: Utf8.Rune)` reads one
-  whole UTF-8 character. At the end of the file `x` is `Utf8.none`; on
-  invalid input it is `Utf8.error`. There is also `UnreadRune`, as
-  Plan 9 has `Bungetrune`. Readers for `In` and `Texts.Reader` would be
-  similar, if wanted.
+  whole UTF-8 character. At the end of the file `x` is `Utf8.none`, and
+  `r.eof` is set; on invalid input it is `Utf8.error`, one for each
+  maximal subpart, as `Utf8.Decode` gives it. A 0X byte is the rune 0.
+  There is also `UnreadRune(r)`, as Plan 9 has `Bungetrune`. It keeps
+  no state: it reads up to four bytes before `r` and moves back over
+  the last segment, as `Utf8.DecodeLast` finds it. Readers for `In` and
+  `Texts.Reader` would be similar, if wanted.
 - **Writing:** `WriteRune(VAR r: Files.Rider; x: Utf8.Rune)`, and
-  `OutRune(x)` to write to `Out`. `Out.Char` must stay a byte, so the
-  library does not change it.
-- **Other encodings**, each converting a whole string and counting what
-  it could not convert:
+  `OutRune(x)` to write to `Out`; a rune that is not `Utf8.ValidRune`
+  is written as U+FFFD. `Out.Char` must stay a byte, so the library
+  does not change it.
+- **Other encodings**, each converting a whole string and counting in
+  `lost` what it could not convert. Results follow `Utf8Strings`: `d`
+  ends with a 0X (a UTF-16 result with a 0 unit), `FALSE` when it does
+  not fit, and a `...Length` companion.
   - **Latin-1 (ISO 8859-1):** code points 0..FF, so the conversion is
-    arithmetic.
+    arithmetic. `Latin1ToUtf8(s, d)` loses nothing.
+    `Utf8ToLatin1(s, d, lost)` writes `?` for a rune above U+00FF and
+    for each maximal invalid subpart.
   - **UTF-16:** surrogate pairs, for JSON's `\uD834\uDD1E` escapes and
-    for C interfaces that want it.
-- **A BOM:** a reader can skip a leading byte order mark, EF BB BF, if
-  asked to.
+    for C interfaces that want it. A code unit is `Utf8Files.Unit`,
+    `SYSTEM.CARD16` (C's `uint16_t`), so clients need not import
+    `SYSTEM`. `Utf8ToUtf16(s, u, n, lost)` gives `n` units, with
+    invalid input as U+FFFD. `Utf16ToUtf8(u, n, d, lost)` reads
+    `u[0..n-1]`, or up to a 0 unit, and turns an unpaired surrogate
+    into U+FFFD.
+- **A BOM:** `SkipBom(r)` skips a byte order mark, EF BB BF, at `r`, and
+  leaves `r` where it was if there is none.
+- **Size:** `Utf8Files.o` is 11 KB under both models.
 
 ### 5.6 Not now, and what each would cost
 
