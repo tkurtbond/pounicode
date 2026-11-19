@@ -99,6 +99,51 @@ MODULE Utf8FilesTest;
     Files.Set(r, file, 0); ReadAll(r)
   END Riders;
 
+  (* Each line ReadLine gives for t, into line *)
+  PROCEDURE ReadLines(t: ARRAY OF CHAR; VAR line: ARRAY OF CHAR);
+    VAR r: Files.Rider; whole: BOOLEAN;
+  BEGIN
+    Fill(t, r);
+    Out.String("lines "); Out.Int(LEN(line), 0); Out.Char(" "); Out.String(t); Out.Ln;
+    WHILE Utf8Files.ReadLine(r, line, whole) DO
+      Out.Char(" "); Escapes.Show(line);
+      IF ~whole THEN Out.String(" cut") END
+    END;
+    Out.String(" end "); Escapes.Show(line); Out.Char(" "); Escapes.Bool(whole); Out.Ln
+  END ReadLines;
+
+  PROCEDURE Lines;
+    VAR line: Text; short: ARRAY 5 OF CHAR; r: Files.Rider; whole: BOOLEAN;
+  BEGIN
+    (* a 0X is kept, and ends the line as a string *)
+    file := Files.New(name);
+    Files.Set(r, file, 0);
+    Files.Write(r, "a"); Files.Write(r, 0X); Files.Write(r, "b"); Files.Write(r, 0AX);
+    Files.Write(r, "c");
+    Files.Set(r, file, 0);
+    Out.String("lines a{00}b{0A}c"); Out.Ln;
+    IF Utf8Files.ReadLine(r, line, whole) THEN
+      Out.Char(" "); Escapes.Show(line); Out.String(" then "); Out.Char(line[2])
+    END;
+    WHILE Utf8Files.ReadLine(r, line, whole) DO Out.Char(" "); Escapes.Show(line) END;
+    Out.Ln;
+
+    ReadLines("", line);
+    ReadLines("ab{0A}{0A}c", line);
+    ReadLines("ab{0A}", line);
+    ReadLines("a{0D}{0A}b{0D}c{0D}", line);
+    ReadLines("{0D}{0A}{0D}", line);
+    ReadLines("caf<00E9>{E2}{82}{0A}<1F600>", line);
+    ReadLines("abcdefgh{0A}", short);
+    ReadLines("abcdefghi", short);
+    ReadLines("abc<4E16>x", short);
+    ReadLines("ab<1F600><1F600>", short);
+    ReadLines("abcd{0D}{0A}e", short);
+    ReadLines("abcd{0D}x", short);
+    ReadLines("abc{E2}{82}x", short);
+    ReadLines("abc{F0}{9F}{98}", short)
+  END Lines;
+
   PROCEDURE Bom(t: ARRAY OF CHAR);
     VAR r: Files.Rider; x: Utf8.Rune;
   BEGIN
@@ -205,6 +250,7 @@ MODULE Utf8FilesTest;
 
 BEGIN
   Riders;
+  Lines;
   Boms;
   Output;
   Conversions;

@@ -3,7 +3,9 @@
 # `make` builds the library pounicode under both size models in build/;
 # `make check` builds each test program on the library under both and
 # compares its output with test/<Test>.expected, and its standard error
-# with test/<Test>.errors (empty if there is no such file).
+# with test/<Test>.errors (empty if there is no such file). It also builds
+# each example in examples/, runs it there, and compares its output with
+# examples/<Example>.expected and its standard error with nothing.
 #
 # `make install` installs pounicode under both models, with and without
 # debug information, in $(POCLIBDIR), ~/.local/lib/poc by default (poc puts
@@ -31,7 +33,8 @@ MODELS := O2 OC
 VARIANTS := $(MODELS) $(addsuffix -g,$(MODELS))
 SRCS := $(LIBMODS:%=src/%.Mod)
 TESTS := $(patsubst test/%.Mod,%,$(wildcard test/*Test.Mod))
-TEST_SRCS := $(filter-out $(TESTS:%=test/%.Mod),$(wildcard test/*.Mod))
+EXAMPLES := $(patsubst examples/%.Mod,%,$(wildcard examples/*.Mod))
+TEST_SRCS :=$(filter-out $(TESTS:%=test/%.Mod),$(wildcard test/*.Mod))
 GENERATED := $(patsubst tools/%.Mod.in,%,$(wildcard tools/*.Mod.in))
 
 .PHONY: all check check-o2 check-oc install uninstall clean tables data FORCE $(GENERATED:%=table-%)
@@ -60,8 +63,20 @@ $(BUILD)/%/stamp: $(SRCS) $(POC_STAMP)
 
 check: check-o2 check-oc
 
-check-o2: $(TESTS:%=$(BUILD)/O2/%.passed)
-check-oc: $(TESTS:%=$(BUILD)/OC/%.passed)
+check-o2: $(TESTS:%=$(BUILD)/O2/%.passed) $(EXAMPLES:%=$(BUILD)/O2/examples/%.ran)
+check-oc: $(TESTS:%=$(BUILD)/OC/%.passed) $(EXAMPLES:%=$(BUILD)/OC/examples/%.ran)
+
+# $* is <model>/examples/<Example>. An example runs in examples/, where
+# its input is.
+$(BUILD)/%.ran: $(BUILD)/$$(firstword $$(subst /, ,$$*))/stamp \
+  examples/$$(notdir $$*).Mod examples/$$(notdir $$*).expected $$(wildcard examples/*.txt) $(POC_STAMP)
+	mkdir -p $(BUILD)/$(dir $*)
+	$(POC) -$(firstword $(subst /, ,$*)) -library-path $(BUILD)/$(firstword $(subst /, ,$*)) \
+	  -output-dir $(BUILD)/$(dir $*) -o $(BUILD)/$* examples/$(notdir $*).Mod
+	cd examples && $(CURDIR)/$(BUILD)/$* > $(CURDIR)/$(BUILD)/$*.out 2> $(CURDIR)/$(BUILD)/$*.err
+	diff -u examples/$(notdir $*).expected $(BUILD)/$*.out
+	diff -u /dev/null $(BUILD)/$*.err
+	touch $@
 
 # $* is <model>/<Test>. The test is built on the library, so it tests what
 # make install installs.

@@ -18,6 +18,36 @@ read
  0:none eof TRUE
 read {00}<10FFFF>
  0:0000 1:10FFFF 5:none eof TRUE
+lines a{00}b{0A}c
+ "a" then b "c"
+lines 64 
+ end "" TRUE
+lines 64 ab{0A}{0A}c
+ "ab" "" "c" end "" TRUE
+lines 64 ab{0A}
+ "ab" end "" TRUE
+lines 64 a{0D}{0A}b{0D}c{0D}
+ "a" "b<000D>c<000D>" end "" TRUE
+lines 64 {0D}{0A}{0D}
+ "" "<000D>" end "" TRUE
+lines 64 caf<00E9>{E2}{82}{0A}<1F600>
+ "caf<00E9>{E2}{82}" "<1F600>" end "" TRUE
+lines 5 abcdefgh{0A}
+ "abcd" cut "efgh" end "" TRUE
+lines 5 abcdefghi
+ "abcd" cut "efgh" cut "i" end "" TRUE
+lines 5 abc<4E16>x
+ "abc" cut "<4E16>x" end "" TRUE
+lines 5 ab<1F600><1F600>
+ "ab" cut "<1F600>" cut "<1F600>" end "" TRUE
+lines 5 abcd{0D}{0A}e
+ "abcd" "e" end "" TRUE
+lines 5 abcd{0D}x
+ "abcd" cut "<000D>x" end "" TRUE
+lines 5 abc{E2}{82}x
+ "abc" cut "{E2}{82}x" end "" TRUE
+lines 5 abc{F0}{9F}{98}
+ "abc" cut "{F0}{9F}{98}" end "" TRUE
 bom {EF}{BB}{BF}h TRUE 3 0068
 bom {EF}{BB}{BF} TRUE 3 none
 bom hi FALSE 0 0068

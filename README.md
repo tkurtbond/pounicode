@@ -21,7 +21,7 @@ and [PLAN.md](PLAN.md) says how far the work has got.
 ## Building
 
     make            # build the library under -O2 and -OC in build/
-    make check      # run the tests under both
+    make check      # run the tests and examples under both
     make install    # install in ~/.local/lib/poc (POCLIBDIR)
 
 A program then builds with `poc -library-path ~/.local/lib/poc ...`.
@@ -61,5 +61,18 @@ prints
 under either size model. A destination too small for the result is
 filled with what fits and the call returns `FALSE`; each such procedure
 has a `...Length` companion giving the size needed.
+
+Reading a file a line at a time, each line as runes and back:
+
+    WHILE Utf8Files.ReadLine(r, line, whole) DO
+      Utf8.ToRunes(line, runes, n);       (* invalid bytes become U+FFFD *)
+      ...
+      ok := Utf8.FromRunes(runes, n, back)
+    END
+
+`ReadLine` drops the line end (LF or CR LF), and cuts a line too long
+for `line` where a rune ends, setting `whole` to `FALSE`. The whole
+program is [examples/LineRunes.Mod](examples/LineRunes.Mod);
+`make check` runs each example in `examples/` along with the tests.
 
 pounicode is under the BSD 3-Clause license; see [LICENSE](LICENSE).

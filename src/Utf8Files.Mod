@@ -4,8 +4,9 @@ MODULE Utf8Files;
 
    ReadRune, UnreadRune and WriteRune move runes on a Files.Rider, and
    OutRune and ErrRune write one to Out and Err; Out.Char and Err.Char
-   stay bytes. Invalid input reads
-   as Utf8.error, one for each maximal subpart, as Utf8.Decode gives it.
+   stay bytes. Invalid input reads as Utf8.error, one for each maximal
+   subpart, as Utf8.Decode gives it. ReadLine reads a line of bytes,
+   cutting one too long for its array where a rune ends.
 
    Latin-1 and UTF-16 convert whole strings. A procedure that writes to
    d replaces what d held and ends it with a 0X (a UTF-16 result with a
@@ -16,7 +17,8 @@ MODULE Utf8Files;
 
    ASSERT numbers:
      20  a count outside its array
-     21  the source and the destination are the same array *)
+     21  the source and the destination are the same array
+     22  a line too short for a rune and its 0X *)
 
   IMPORT SYSTEM, Files, Out, Err, Utf8;
 
@@ -102,6 +104,48 @@ MODULE Utf8Files;
       Files.Set(r, f, position - n + i)
     END
   END UnreadRune;
+
+  (* Move r back n bytes *)
+  PROCEDURE Back(VAR r: Files.Rider; n: LONGINT);
+  BEGIN
+    Files.Set(r, Files.Base(r), Files.Pos(r) - n)
+  END Back;
+
+  (* The next line at r in line, without its line end: 0AX, or 0DX 0AX.
+     FALSE, with line empty, at the end of the file. A line too long for
+     line is cut where a rune ends, whole is FALSE, and the rest of the
+     line comes with the next call. Invalid input is left as it is, and
+     a 0X byte is kept, though it ends line as a string. *)
+  PROCEDURE ReadLine*(VAR r: Files.Rider; VAR line: ARRAY OF CHAR; VAR whole: BOOLEAN): BOOLEAN;
+    VAR i, len: LONGINT; ch, next: CHAR;
+  BEGIN
+    (* room for a rune and the 0X, so that every call moves on *)
+    ASSERT(LEN(line) > Utf8.maxSize, 22);
+    whole := TRUE; i := 0;
+    Files.Read(r, ch);
+    IF r.eof THEN line[0] := 0X; RETURN FALSE END;
+    LOOP
+      IF ch = 0AX THEN EXIT END;
+      IF ch = 0DX THEN
+        Files.Read(r, next);
+        IF ~r.eof & (next = 0AX) THEN EXIT END;
+        IF ~r.eof THEN Back(r, 1) END
+      END;
+      IF i = LEN(line) - 1 THEN whole := FALSE; Back(r, 1); EXIT END;
+      line[i] := ch; INC(i);
+      Files.Read(r, ch);
+      IF r.eof THEN EXIT END
+    END;
+    line[i] := 0X;
+    IF ~whole THEN
+      (* Give back the start of a rune that did not fit. Truncate drops at
+         most maxSize - 1 bytes, so line keeps at least one. *)
+      Utf8.Truncate(line);
+      len := Length(line);
+      IF len < i THEN Back(r, i - len) END
+    END;
+    RETURN TRUE
+  END ReadLine;
 
   (* The bytes that encode x, or Utf8.error if x is not Utf8.ValidRune *)
   PROCEDURE Encode(x: Utf8.Rune; VAR bytes: ARRAY OF CHAR; VAR n: LONGINT);

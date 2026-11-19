@@ -103,6 +103,10 @@ Documentation is Markdown in `docs/` (design notes and reports in
   an installed `pounicode` is never tested in place of this checkout.
   A test is `test/<Name>Test.Mod`; other modules in `test/`, such as
   `Escapes` (strings written in ASCII), are shared by the tests.
+- `examples/` holds example programs for users. `make check` builds
+  each, runs it in `examples/` (where its input files are), and
+  compares its output with `examples/<Example>.expected`. Keep them
+  short, and change the README when they change.
 - `make install` and `make uninstall` handle `POCLIBDIR` (default
   `$(PREFIX)/lib/poc`, with `PREFIX` default `~/.local`).
 - Report test results as they are. If something was not run, say so.

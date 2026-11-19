@@ -1,0 +1,5 @@
+Grüße, Σίσυφος
+with CRLF
+
+世界 😀
+bad �x end

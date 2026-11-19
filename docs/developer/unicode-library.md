@@ -665,7 +665,14 @@ functions do that byte operations cannot.
   maximal subpart, as `Utf8.Decode` gives it. A 0X byte is the rune 0.
   There is also `UnreadRune(r)`, as Plan 9 has `Bungetrune`. It keeps
   no state: it reads up to four bytes before `r` and moves back over
-  the last segment, as `Utf8.DecodeLast` finds it. `InRune`, for `In`,
+  the last segment, as `Utf8.DecodeLast` finds it.
+  `ReadLine(VAR r; VAR line: ARRAY OF CHAR; VAR whole: BOOLEAN):
+  BOOLEAN` reads a line of bytes, without its 0AX or 0DX 0AX, and
+  returns `FALSE` at the end of the file. A line too long for `line` is
+  cut where a rune ends, with `whole` `FALSE`, and the rest comes with
+  the next call; invalid input is left as it is (section 9, decision
+  7). `line` must hold more than `Utf8.maxSize` bytes, so that every
+  call moves on (ASSERT 22). `InRune`, for `In`,
   waits on `In.Peek` (section 9, decision 6); a reader for
   `Texts.Reader` would be similar, if wanted.
 - **Writing:** `WriteRune(VAR r: Files.Rider; x: Utf8.Rune)`, and
@@ -691,7 +698,7 @@ functions do that byte operations cannot.
     into U+FFFD.
 - **A BOM:** `SkipBom(r)` skips a byte order mark, EF BB BF, at `r`, and
   leaves `r` where it was if there is none.
-- **Size:** `Utf8Files.o` is 11 KB under both models.
+- **Size:** `Utf8Files.o` is 13 KB under both models.
 
 ### 5.6 Not now, and what each would cost
 
@@ -924,6 +931,14 @@ The user answered the report's questions on 2026-11-19.
    `Peek` it leaves that byte for the next read, as `ReadRune` does.
    A one-byte pushback inside `Utf8Files` was rejected: it would lose
    that byte to a program that calls `In.Char` or `In.Line` next.
+7. **`ReadLine` and examples** (2026-11-19): `Utf8Files` gains
+   `ReadLine(VAR r; VAR line; VAR whole): BOOLEAN`, since every program
+   reading UTF-8 lines into a fixed array would otherwise write the cut
+   at a rune boundary itself. It returns `FALSE` at the end of the
+   file; `whole` is `FALSE` when the line was cut, as Go's
+   `bufio.Reader.ReadLine` has `isPrefix`. A 0DX just before the 0AX
+   is dropped, as Go's `bufio.ScanLines` drops it. Example programs
+   live in `examples/`, and `make check` runs them.
 
 ## 10. As built
 
@@ -936,7 +951,7 @@ every test passes, under `-O2` and `-OC`.
 | `Utf8`        | hand-written                    | 10 KB          |
 | `Unicode`     | generated from a template       | 79 KB (71 KB at Phase 2) |
 | `Utf8Strings` | generated from a template       | 37 KB          |
-| `Utf8Files`   | hand-written                    | 11 KB          |
+| `Utf8Files`   | hand-written                    | 13 KB          |
 
 What changed from sections 5.3 to 5.5:
 
@@ -949,7 +964,8 @@ What changed from sections 5.3 to 5.5:
   list.
 - **Added:** `Utf8Strings.Fold` and `FoldLength`, `ValidLength`;
   `Utf8Files.Unit` for UTF-16 code units, so clients need not import
-  `SYSTEM`; `Utf8Files.ErrRune` (section 9, decision 6).
+  `SYSTEM`; `Utf8Files.ErrRune` (section 9, decision 6);
+  `Utf8Files.ReadLine` and `examples/LineRunes.Mod` (decision 7).
 - **The tests:**
   - `Utf8Test`: the decoding traces checked against CPython, and every
     scalar value round-tripped.

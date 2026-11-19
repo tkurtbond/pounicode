@@ -187,3 +187,8 @@ its own, written when a program needs it.
   `test/<Test>.errors` or nothing; `Utf8FilesTest.errors` holds
   `ErrRune`'s output. All 8 runs pass. `InRune` waits for `In.Peek` in
   poc.
+- 2026-11-19: `Utf8Files.ReadLine` added (design §9, decision 7), with
+  15 cases in `Utf8FilesTest`: line ends, CR LF and lone CRs, a 0X,
+  invalid input, and lines cut in a 5-byte array, inside runes too.
+  `examples/LineRunes.Mod` reads `examples/sample.txt` as runes and
+  back; `make check` now runs examples too. All 10 runs pass.
