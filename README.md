@@ -5,9 +5,15 @@ Compiler (`poc`). As in Go and Plan 9, a `Utf8.Rune` holds one code
 point and text is UTF-8 everywhere else.
 
 - `Utf8`: runes, and encoding and decoding UTF-8.
-- `Unicode`: character properties and simple case mapping (planned).
-- `Utf8Strings`: string operations on UTF-8 (planned).
-- `Utf8Files`: runes on `Files` riders and `Out` (planned).
+- `Unicode`: character properties (category, script, width, the
+  `PropList` properties) and simple case mapping, from the Unicode
+  18.0.0 character database.
+- `Utf8Strings`: full case mapping and folding, with a language
+  parameter (`Unicode.noLanguage`, Turkish, Lithuanian), caseless
+  comparison, searching, trimming, fields, positions, and repairing
+  invalid UTF-8.
+- `Utf8Files`: runes on `Files` riders and `Out`, byte order marks, and
+  conversions between UTF-8 and Latin-1 or UTF-16.
 
 The design is [docs/developer/unicode-library.md](docs/developer/unicode-library.md),
 and [PLAN.md](PLAN.md) says how far the work has got.
@@ -19,5 +25,41 @@ and [PLAN.md](PLAN.md) says how far the work has got.
     make install    # install in ~/.local/lib/poc (POCLIBDIR)
 
 A program then builds with `poc -library-path ~/.local/lib/poc ...`.
+`make uninstall` removes the library again.
+
+## Example
+
+    MODULE Shout;
+      IMPORT Out, Utf8, Unicode, Utf8Strings, Utf8Files;
+      VAR s, d: ARRAY 64 OF CHAR; i: LONGINT; r: Utf8.Rune; ok: BOOLEAN;
+    BEGIN
+      s := "Grüße aus Köln, Σίσυφος";
+      ok := Utf8Strings.ToUpper(s, d, Unicode.noLanguage);
+      Out.String(d); Out.Ln;
+      Out.Int(Utf8.Count(s), 0); Out.String(" runes, ");
+      Out.Int(Utf8Strings.UpperLength(s, Unicode.noLanguage), 0);
+      Out.String(" bytes in upper case"); Out.Ln;
+      i := 0;
+      WHILE s[i] # 0X DO
+        ok := Utf8.Decode(s, i, r);
+        IF Unicode.IsUpper(r) THEN Utf8Files.OutRune(r) END
+      END;
+      Out.Ln;
+      IF Utf8Strings.EqualFold("STRASSE", "straße", Unicode.noLanguage) THEN
+        Out.String("equal")
+      END;
+      Out.Ln
+    END Shout.
+
+prints
+
+    GRÜSSE AUS KÖLN, ΣΊΣΥΦΟΣ
+    23 runes, 33 bytes in upper case
+    GKΣ
+    equal
+
+under either size model. A destination too small for the result is
+filled with what fits and the call returns `FALSE`; each such procedure
+has a `...Length` companion giving the size needed.
 
 pounicode is under the BSD 3-Clause license; see [LICENSE](LICENSE).

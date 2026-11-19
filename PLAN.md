@@ -176,3 +176,9 @@ its own, written when a program needs it.
   under `-O2` and `-OC`; its expected output was checked by hand and
   the conversions against CPython's codecs. `Utf8Files.o` is 11 KB.
   Phase 5 next.
+- 2026-11-19: Phase 5 done. `make install` into a scratch `POCLIBDIR`
+  installs the library under `-O2` and `-OC` (with and without `-g`);
+  a client program (the README's example) built on the installed
+  library runs under both models; `make uninstall` removes only
+  pounicode's files. README and design (§1, §7, §8, new §10) updated.
+  `Unicode.o` is now 79 KB. All phases done.

@@ -50,6 +50,9 @@ are quoted here.
 
 ## 1. Summary
 
+- **Built.** The four modules of section 5 were built and tested on
+  2026-11-19 (`PLAN.md`, phases 1 to 5). Section 10 says what changed
+  from the design; the rest of this report is the design as written.
 - **poc already has what such a library needs.**
   - `CHAR` is an unsigned byte, so UTF-8 passes through strings, files
     and `Out` unchanged.
@@ -849,8 +852,9 @@ two-stage table is faster but three times the size.
   every surrogate and every value above 10FFFFH is refused.
 - **Properties and case:** for every code point, check against
   `UnicodeData.txt`, `SpecialCasing.txt`, `CaseFolding.txt` and
-  `PropList.txt`, compiled into the test as poDateTime's tests carry
-  their reference tables in `test/data`.
+  `PropList.txt`. As built, a separate script,
+  `tools/unicode-expected.py`, writes the test's whole expected output
+  from the UCD files, sharing no code with the generator (section 10).
 - **Later modules:** `NormalizationTest.txt` and
   `auxiliary/GraphemeBreakTest.txt`, both in the UCD here.
 - **Both size models:** run each test under `-O2` and `-OC`, as
@@ -866,7 +870,11 @@ Lay the repository out as poDateTime is:
 - `src/`: the modules.
 - `tools/unicode-tables.py`: the generator, reading
   `/usr/share/unicode/ucd` or a directory named on its command line.
-- `test/`: the tests, and their data in `test/data`.
+  As built, it fills in the templates `tools/Unicode.Mod.in` and
+  `tools/Utf8Strings.Mod.in`, and `tools/unicode-expected.py` writes
+  the expected output of the whole-UCD test.
+- `test/`: the tests, each with its expected output,
+  `test/<Test>.expected`; no `test/data` was needed.
 - `GNUmakefile`: build `pounicode` under `-O2` and `-OC`, `make check`,
   `make data`, `make install`.
 - `README.md`, `AGENTS.md` and `PLAN.md`, with `docs/` for design notes
@@ -904,3 +912,36 @@ The user answered the report's questions on 2026-11-19.
 4. **poc only:** the library uses structured constants and read-only
    parameters freely; there is no version for voc.
 5. **`docs/`** holds the repository's documents.
+
+## 10. As built
+
+Built on 2026-11-19 with poc 0.14.0 and the UCD 18.0.0, in the order of
+section 8 (phases 1 to 4 of `PLAN.md`). Every module compiles, and
+every test passes, under `-O2` and `-OC`.
+
+| Module        | Source                          | Object (`-O2`) |
+|---------------|---------------------------------|----------------|
+| `Utf8`        | hand-written                    | 10 KB          |
+| `Unicode`     | generated from a template       | 79 KB (71 KB at Phase 2) |
+| `Utf8Strings` | generated from a template       | 37 KB          |
+| `Utf8Files`   | hand-written                    | 11 KB          |
+
+What changed from sections 5.3 to 5.5:
+
+- **Generated from templates.** Oberon cannot re-export a constant, so
+  `Unicode` cannot import its tables from a module of their own and
+  give clients `Unicode.Latin`. The generator instead fills in a
+  hand-written template, and `Utf8Strings`, whose full case mapping
+  tables are private to it, is made the same way.
+- **`NextField`** replaces `Fields`, since a procedure cannot return a
+  list.
+- **Added:** `Utf8Strings.Fold` and `FoldLength`, `ValidLength`;
+  `Utf8Files.Unit` for UTF-16 code units, so clients need not import
+  `SYSTEM`.
+- **The tests:**
+  - `Utf8Test`: the decoding traces checked against CPython, and every
+    scalar value round-tripped.
+  - `UnicodeTest`: every property over 0..10FFFFH, against
+    `tools/unicode-expected.py`.
+  - `Utf8StringsTest` and `Utf8FilesTest`: checked by hand, and
+    against CPython where it agrees with this Unicode version.
