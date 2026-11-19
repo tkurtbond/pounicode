@@ -559,7 +559,7 @@ END Unicode.
   search.
 - **Scripts and other properties** (all decided, section 9). Each adds a
   table:
-  - 177 scripts in Unicode 18, in 999 runs, with their names for
+  - 177 scripts in Unicode 18, in 1732 runs, with their names for
     `ScriptName`;
   - 775 ranges for `Alphabetic`, 695 for `ID_Start` and 814 for
     `ID_Continue`; `Uppercase` and `Lowercase` are smaller, since they
@@ -568,11 +568,20 @@ END Unicode.
     W, F, Na), stored as runs.
 
   Each costs space in every program that imports `Unicode`, because a
-  module's object file is linked whole: perhaps 30 to 40 KB more than
-  the prototype's 42 KB, to be measured when the generator writes them.
-  If that proves too much for small programs, the generator can split
-  the properties into a second module without changing the procedures'
-  names.
+  module's object file is linked whole. Measured (Phase 2): `Unicode.o`
+  is 71 KB under both size models, against the prototype's 42 KB, and
+  `src/Unicode.Mod` is 177 KB of source. The tables hold 4202 category
+  runs, 1732 script runs, 608 width runs, property boundaries (10 for
+  `White_Space`, 775 `Alphabetic`, 695 `ID_Start`, 814 `ID_Continue`, and
+  5 and 31 for `Other_Uppercase` and `Other_Lowercase`, from which
+  `Uppercase` and `Lowercase` follow with the category), 213, 195, 209
+  and 219 case ranges for upper, lower, title and fold, and 12 language
+  mappings.
+
+  The generator writes the whole of `src/Unicode.Mod` from a
+  hand-written template, `tools/Unicode.Mod.in`. The tables cannot be
+  split into a second module, because Oberon cannot re-export
+  constants: `Unicode.Latin` must be declared in `Unicode`.
 - **`IsUpper` and `IsUppercase`:** `IsUpper` and `IsLower` test the
   categories Lu and Ll, as Go's do; `IsUppercase` and `IsLowercase` test
   Unicode's derived properties, which add letters such as `ª` and the

@@ -1,0 +1,345 @@
+MODULE Unicode;
+(* Unicode character properties and simple, one-rune case mapping
+   (docs/developer/unicode-library.md, section 5.3).
+
+   src/Unicode.Mod is generated: tools/unicode-tables.py writes it from
+   tools/Unicode.Mod.in and the Unicode Character Database. Edit the
+   template, not src/Unicode.Mod, and run make tables.
+
+   Properties of code points outside 0..10FFFFH are those of an
+   unassigned code point: Cn, Unknown, width N, no binary property; case
+   mappings leave them unchanged.
+
+   ASSERT numbers: none. *)
+
+  IMPORT Utf8;
+
+  CONST
+    (* General categories. Cn, unassigned, is 0. *)
+    Cn* = 0;
+    Lu* = 1; Ll* = 2; Lt* = 3; Lm* = 4; Lo* = 5;
+    Mn* = 6; Mc* = 7; Me* = 8;
+    Nd* = 9; Nl* = 10; No* = 11;
+    Pc* = 12; Pd* = 13; Ps* = 14; Pe* = 15; Pi* = 16; Pf* = 17; Po* = 18;
+    Sm* = 19; Sc* = 20; Sk* = 21; So* = 22;
+    Zs* = 23; Zl* = 24; Zp* = 25;
+    Cc* = 26; Cf* = 27; Cs* = 28; Co* = 29;
+
+    (* East Asian width (UAX #11), from EastAsianWidth.txt *)
+    widthN* = 0; widthA* = 1; widthH* = 2; widthW* = 3; widthF* = 4; widthNa* = 5;
+
+    (* Languages for case mapping. turkish and azeri map i to U+0130 and
+       I to U+0131; lithuanian's rules depend on the text around a rune,
+       so only Utf8Strings applies them, and here it is noLanguage. *)
+    noLanguage* = 0; turkish* = 1; azeri* = 2; lithuanian* = 3;
+
+(*@CONSTANTS@*)
+
+    (* Bits of latin1Properties *)
+    whiteSpaceBit = 0; alphabeticBit = 1; uppercaseBit = 2; lowercaseBit = 3;
+    idStartBit = 4; idContinueBit = 5;
+
+    (* Kinds of languageMappings *)
+    upperKind = 0; lowerKind = 1; titleKind = 2; foldKind = 3;
+
+  TYPE
+    (* Every rune lo, lo + step, ... hi maps to itself + delta; no other
+       rune in lo..hi is mapped *)
+    Range = RECORD lo, hi, step, delta: Utf8.Rune END;
+    LanguageMapping = RECORD language, kind: INTEGER; rune, mapping: Utf8.Rune END;
+(*@TYPES@*)
+
+  CONST
+    (* The runs tables hold lo * 256 + value for each run of equal value,
+       in order of lo, starting at 0. The binary properties hold the
+       start and the end + 1 of each range, alternately. *)
+(*@TABLES@*)
+
+  (* The value of the run that holds r *)
+  PROCEDURE RunValue(runs-: ARRAY OF Utf8.Rune; r: Utf8.Rune): INTEGER;
+    VAR key: Utf8.Rune; lo, hi, mid: LONGINT;
+  BEGIN
+    (* the last run with runs[k] <= key starts at or before r *)
+    key := r * 256 + 255; lo := 0; hi := LEN(runs) - 1;
+    WHILE lo < hi DO
+      mid := (lo + hi + 1) DIV 2;
+      IF runs[mid] <= key THEN lo := mid ELSE hi := mid - 1 END
+    END;
+    RETURN SHORT(runs[lo] MOD 256)
+  END RunValue;
+
+  (* r is in one of the ranges *)
+  PROCEDURE InRanges(bounds-: ARRAY OF Utf8.Rune; r: Utf8.Rune): BOOLEAN;
+    VAR lo, hi, mid: LONGINT;
+  BEGIN
+    IF (r < bounds[0]) OR (r >= bounds[LEN(bounds) - 1]) THEN RETURN FALSE END;
+    lo := 0; hi := LEN(bounds) - 1;
+    WHILE lo < hi DO
+      mid := (lo + hi + 1) DIV 2;
+      IF bounds[mid] <= r THEN lo := mid ELSE hi := mid - 1 END
+    END;
+    (* bounds[lo] is a start when lo is even *)
+    RETURN ~ODD(lo)
+  END InRanges;
+
+  PROCEDURE Map(ranges-: ARRAY OF Range; r: Utf8.Rune): Utf8.Rune;
+    VAR lo, hi, mid: LONGINT;
+  BEGIN
+    lo := 0; hi := LEN(ranges) - 1;
+    WHILE lo <= hi DO
+      mid := (lo + hi) DIV 2;
+      IF r < ranges[mid].lo THEN hi := mid - 1
+      ELSIF r > ranges[mid].hi THEN lo := mid + 1
+      ELSIF (r - ranges[mid].lo) MOD ranges[mid].step = 0 THEN
+        RETURN r + ranges[mid].delta
+      ELSE
+        RETURN r
+      END
+    END;
+    RETURN r
+  END Map;
+
+  PROCEDURE InRange(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN (r >= 0) & (r <= Utf8.maxRune)
+  END InRange;
+
+  (* The general category: Lu, Ll, ... Co, or Cn *)
+  PROCEDURE Category*(r: Utf8.Rune): INTEGER;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN latin1Categories[r]
+    ELSIF InRange(r) THEN RETURN RunValue(categoryRuns, r)
+    ELSE RETURN Cn
+    END
+  END Category;
+
+  (* The script, one of the script constants; Unknown if unassigned *)
+  PROCEDURE Script*(r: Utf8.Rune): INTEGER;
+  BEGIN
+    IF InRange(r) THEN RETURN RunValue(scriptRuns, r) ELSE RETURN Unknown END
+  END Script;
+
+  (* The script's name in Scripts.txt, as "Old_Italic"; "" if script is
+     not one of the constants *)
+  PROCEDURE ScriptName*(script: INTEGER; VAR name: ARRAY OF CHAR);
+  BEGIN
+    IF (script >= 0) & (script < scripts) THEN COPY(scriptNames[script], name)
+    ELSIF LEN(name) > 0 THEN name[0] := 0X
+    END
+  END ScriptName;
+
+  (* The East Asian width: widthN, widthA, widthH, widthW, widthF or
+     widthNa *)
+  PROCEDURE EastAsianWidth*(r: Utf8.Rune): INTEGER;
+  BEGIN
+    IF InRange(r) THEN RETURN RunValue(widthRuns, r) ELSE RETURN widthN END
+  END EastAsianWidth;
+
+  (* The predicates, as Go's unicode package defines them *)
+
+  PROCEDURE IsLetter*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Lu) & (c <= Lo)
+  END IsLetter;
+
+  PROCEDURE IsDigit*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Category(r) = Nd
+  END IsDigit;
+
+  PROCEDURE IsNumber*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Nd) & (c <= No)
+  END IsNumber;
+
+  (* White_Space, from PropList.txt: TAB, LF, VT, FF, CR, space, U+0085,
+     U+00A0 and the Z spaces *)
+  PROCEDURE IsSpace*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN whiteSpaceBit IN latin1Properties[r] END;
+    RETURN InRanges(whiteSpace, r)
+  END IsSpace;
+
+  (* Lu, as Go's IsUpper; IsUppercase is Unicode's property *)
+  PROCEDURE IsUpper*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Category(r) = Lu
+  END IsUpper;
+
+  PROCEDURE IsLower*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Category(r) = Ll
+  END IsLower;
+
+  PROCEDURE IsTitle*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Category(r) = Lt
+  END IsTitle;
+
+  PROCEDURE IsMark*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Mn) & (c <= Me)
+  END IsMark;
+
+  PROCEDURE IsPunct*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Pc) & (c <= Po)
+  END IsPunct;
+
+  PROCEDURE IsSymbol*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Sm) & (c <= So)
+  END IsSymbol;
+
+  (* Cc, the C0 and C1 controls, as Go's IsControl *)
+  PROCEDURE IsControl*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    RETURN Category(r) = Cc
+  END IsControl;
+
+  (* L, M, N, P, S and Zs *)
+  PROCEDURE IsGraphic*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Lu) & (c <= Zs)
+  END IsGraphic;
+
+  (* As IsGraphic, but the only space is U+0020 *)
+  PROCEDURE IsPrint*(r: Utf8.Rune): BOOLEAN;
+    VAR c: INTEGER;
+  BEGIN
+    c := Category(r); RETURN (c >= Lu) & (c <= So) OR (r = 20H)
+  END IsPrint;
+
+  (* Derived properties, from DerivedCoreProperties.txt *)
+
+  PROCEDURE IsAlphabetic*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN alphabeticBit IN latin1Properties[r] END;
+    RETURN InRanges(alphabetic, r)
+  END IsAlphabetic;
+
+  (* Lu and Other_Uppercase, as the circled letters. Only Other_Uppercase
+     is stored: the generator checks that the two make Uppercase. *)
+  PROCEDURE IsUppercase*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN uppercaseBit IN latin1Properties[r] END;
+    RETURN (Category(r) = Lu) OR InRanges(otherUppercase, r)
+  END IsUppercase;
+
+  (* Ll and Other_Lowercase, as U+00AA and U+00BA *)
+  PROCEDURE IsLowercase*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN lowercaseBit IN latin1Properties[r] END;
+    RETURN (Category(r) = Ll) OR InRanges(otherLowercase, r)
+  END IsLowercase;
+
+  PROCEDURE IsIDStart*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN idStartBit IN latin1Properties[r] END;
+    RETURN InRanges(idStart, r)
+  END IsIDStart;
+
+  PROCEDURE IsIDContinue*(r: Utf8.Rune): BOOLEAN;
+  BEGIN
+    IF (r >= 0) & (r < 100H) THEN RETURN idContinueBit IN latin1Properties[r] END;
+    RETURN InRanges(idContinue, r)
+  END IsIDContinue;
+
+  (* Simple case mapping: UnicodeData.txt's fields 12 to 14. A rune
+     without a mapping maps to itself. *)
+
+  PROCEDURE ToUpper*(r: Utf8.Rune): Utf8.Rune;
+  BEGIN
+    IF (r >= 61H) & (r <= 7AH) THEN RETURN r - 20H
+    ELSIF r < 0B5H THEN RETURN r
+    ELSE RETURN Map(upperRanges, r)
+    END
+  END ToUpper;
+
+  PROCEDURE ToLower*(r: Utf8.Rune): Utf8.Rune;
+  BEGIN
+    IF (r >= 41H) & (r <= 5AH) THEN RETURN r + 20H
+    ELSIF r < 0C0H THEN RETURN r
+    ELSE RETURN Map(lowerRanges, r)
+    END
+  END ToLower;
+
+  PROCEDURE ToTitle*(r: Utf8.Rune): Utf8.Rune;
+  BEGIN
+    IF (r >= 61H) & (r <= 7AH) THEN RETURN r - 20H
+    ELSIF r < 0B5H THEN RETURN r
+    ELSE RETURN Map(titleRanges, r)
+    END
+  END ToTitle;
+
+  (* Simple case folding: CaseFolding.txt's status C and S *)
+  PROCEDURE Fold*(r: Utf8.Rune): Utf8.Rune;
+  BEGIN
+    IF (r >= 41H) & (r <= 5AH) THEN RETURN r + 20H
+    ELSIF r < 0B5H THEN RETURN r
+    ELSE RETURN Map(foldRanges, r)
+    END
+  END Fold;
+
+  (* The mapping of r of the given kind for language, or -1 *)
+  PROCEDURE LanguageMap(r: Utf8.Rune; language, kind: INTEGER): Utf8.Rune;
+    VAR k: LONGINT;
+  BEGIN
+    FOR k := 0 TO LEN(languageMappings) - 1 DO
+      IF (languageMappings[k].rune = r) & (languageMappings[k].language = language)
+        & (languageMappings[k].kind = kind) THEN
+        RETURN languageMappings[k].mapping
+      END
+    END;
+    RETURN -1
+  END LanguageMap;
+
+  (* The mappings with a language. For one rune alone, that is
+     SpecialCasing.txt's lines for the language whose mapping is one rune
+     and whose condition, if any, a rune with nothing around it meets; and
+     CaseFolding.txt's status T for turkish and azeri. Any other language
+     gives the mappings above. *)
+
+  PROCEDURE ToUpperIn*(r: Utf8.Rune; language: INTEGER): Utf8.Rune;
+    VAR m: Utf8.Rune;
+  BEGIN
+    m := -1;
+    IF language # noLanguage THEN m := LanguageMap(r, language, upperKind) END;
+    IF m < 0 THEN m := ToUpper(r) END;
+    RETURN m
+  END ToUpperIn;
+
+  PROCEDURE ToLowerIn*(r: Utf8.Rune; language: INTEGER): Utf8.Rune;
+    VAR m: Utf8.Rune;
+  BEGIN
+    m := -1;
+    IF language # noLanguage THEN m := LanguageMap(r, language, lowerKind) END;
+    IF m < 0 THEN m := ToLower(r) END;
+    RETURN m
+  END ToLowerIn;
+
+  PROCEDURE ToTitleIn*(r: Utf8.Rune; language: INTEGER): Utf8.Rune;
+    VAR m: Utf8.Rune;
+  BEGIN
+    m := -1;
+    IF language # noLanguage THEN m := LanguageMap(r, language, titleKind) END;
+    IF m < 0 THEN m := ToTitle(r) END;
+    RETURN m
+  END ToTitleIn;
+
+  PROCEDURE FoldIn*(r: Utf8.Rune; language: INTEGER): Utf8.Rune;
+    VAR m: Utf8.Rune;
+  BEGIN
+    m := -1;
+    IF language # noLanguage THEN m := LanguageMap(r, language, foldKind) END;
+    IF m < 0 THEN m := Fold(r) END;
+    RETURN m
+  END FoldIn;
+
+END Unicode.

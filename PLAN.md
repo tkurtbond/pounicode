@@ -6,10 +6,13 @@ layout and order of work, and section 9 the user's decisions. This plan
 breaks section 8's order of work into phases. Each phase ends with its
 tests passing under `-O2` and `-OC` and a commit.
 
-One change from the design: `Unicode` itself is written by hand, and
-its tables are in a generated module, `UnicodeTables`, that it imports.
-That keeps the generator's output to data, and the code that searches
-it reviewable.
+One change from the design: the generator does not write `Unicode`
+whole. Its code is written by hand in a template,
+`tools/Unicode.Mod.in`, and the generator fills in the constants (the
+version and the script constants) and the tables to make
+`src/Unicode.Mod`. The tables cannot live in a module of their own,
+because Oberon cannot re-export constants, and `Unicode.Latin` must be
+`Unicode`'s.
 
 ## Phase 1: The repository and `Utf8`
 
@@ -47,7 +50,7 @@ it reviewable.
 
 - `tools/unicode-tables.py` reads the UCD (`/usr/share/unicode/ucd`,
   or a directory named on its command line) and writes
-  `src/UnicodeTables.Mod`: the general category as packed runs
+  `src/Unicode.Mod` from `tools/Unicode.Mod.in`: the general category as packed runs
   (`lo * 256 + category` in a `SYSTEM.INT32`), the simple case mappings
   as Go-style case ranges, and simple case folding.
 - `make tables` runs it.
@@ -81,7 +84,7 @@ it reviewable.
   property as runs over 0..10FFFFH, and every code point whose simple
   mappings are not itself. `make data` runs it.
 - `test/UnicodeTest.Mod` scans every code point and prints the same.
-- Record the sizes of the tables and of `UnicodeTables.o` in the design
+- Record the sizes of the tables and of `Unicode.o` in the design
   (§5.3 estimated 30 to 40 KB beyond the prototype's 42 KB).
 
 ## Phase 3: `Utf8Strings`
@@ -89,7 +92,7 @@ it reviewable.
 ### Phase 3.1: Full case mapping
 
 - The generator adds `SpecialCasing.txt`'s mappings and the full case
-  foldings (status `F`) to `UnicodeTables`.
+  foldings (status `F`) to the tables it writes.
 - `ToUpper`, `ToLower` and `ToTitle` of a string, with a `language`
   parameter: unconditional mappings, final sigma for every language,
   and the `tr`, `az` and `lt` conditional mappings. `UpperLength`,
@@ -149,3 +152,8 @@ its own, written when a program needs it.
 - 2026-11-19: Phase 1 done. `Utf8` passes its tests under `-O2` and
   `-OC`: 60 decoding traces (checked against CPython's decoder), all
   1,112,064 scalar values, 2,309 refusals. Phase 2 next.
+- 2026-11-19: Phase 2 done. `Unicode` is generated from a template
+  (see above). `UnicodeTest` matches the independent expected output
+  (13,482 lines: every property over 0..10FFFFH, every simple mapping,
+  the language mappings, code points outside the range) under `-O2` and
+  `-OC`, in 0.2 s. `Unicode.o` is 71 KB. Phase 3 next.

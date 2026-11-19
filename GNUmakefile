@@ -9,9 +9,10 @@
 # each in <triple>/<variant>/ there), where other repos' poc makefiles find
 # it with -library-path. `make uninstall` removes what it wrote.
 #
-# `make tables` regenerates src/UnicodeTables.Mod from the UCD, and
-# `make data` the tests' expected output that comes from the UCD; both are
-# checked in, so that building and testing need no Python.
+# `make tables` regenerates src/Unicode.Mod from its template,
+# tools/Unicode.Mod.in, and the UCD, and `make data` the tests' expected
+# output that comes from the UCD; both are checked in, so that building and
+# testing need no Python.
 
 POC ?= poc
 PYTHON ?= python3
@@ -27,7 +28,7 @@ unexport POC_LIBRARY_PATH
 LIBMODS := Utf8 $(patsubst src/%.Mod,%,$(filter-out src/Utf8.Mod,$(wildcard src/*.Mod)))
 MODELS := O2 OC
 VARIANTS := $(MODELS) $(addsuffix -g,$(MODELS))
-SRCS := $(wildcard src/*.Mod)
+SRCS := $(LIBMODS:%=src/%.Mod)
 TESTS := $(patsubst test/%.Mod,%,$(wildcard test/*Test.Mod))
 TEST_SRCS := $(filter-out $(TESTS:%=test/%.Mod),$(wildcard test/*.Mod))
 
@@ -72,10 +73,14 @@ $(BUILD)/%.passed: $(BUILD)/$$(dir $$*)stamp $(TEST_SRCS) test/$$(notdir $$*).Mo
 	touch $@
 
 tables:
-	$(PYTHON) -I tools/unicode-tables.py $(UCD) > src/UnicodeTables.Mod
+	mkdir -p $(BUILD)
+	$(PYTHON) -I tools/unicode-tables.py tools/Unicode.Mod.in $(UCD) > $(BUILD)/Unicode.Mod.new
+	mv $(BUILD)/Unicode.Mod.new src/Unicode.Mod
 
 data:
-	$(PYTHON) -I tools/unicode-expected.py $(UCD) > test/UnicodeTest.expected
+	mkdir -p $(BUILD)
+	$(PYTHON) -I tools/unicode-expected.py $(UCD) > $(BUILD)/UnicodeTest.expected.new
+	mv $(BUILD)/UnicodeTest.expected.new test/UnicodeTest.expected
 
 # poc -install-library copies only what a program needs: the archive, the
 # shared object, the manifest and each module's .sym and .owner. A library

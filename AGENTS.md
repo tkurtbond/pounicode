@@ -61,10 +61,14 @@ plan.
 
 ## Generated tables
 
-- `src/UnicodeTables.Mod` (and any other generated module) is written by
-  `tools/unicode-tables.py` from the UCD in `/usr/share/unicode/ucd`
-  (Fedora's `unicode-ucd` package, 18.0.0 as of 2026-11-19). It is
-  checked in; never edit it by hand. `make tables` regenerates it.
+- `src/Unicode.Mod` is written by `tools/unicode-tables.py` from a
+  hand-written template, `tools/Unicode.Mod.in`, and the UCD in
+  `/usr/share/unicode/ucd` (Fedora's `unicode-ucd` package, 18.0.0 as
+  of 2026-11-19). The generator replaces the template's `(*@CONSTANTS@*)`,
+  `(*@TYPES@*)` and `(*@TABLES@*)` markers. The output is checked in;
+  never edit it by hand. Change the template or the generator and run
+  `make tables`. (The tables cannot be a module of their own: Oberon
+  cannot re-export constants such as `Unicode.Latin`.)
 - The tests' expected outputs for whole-UCD checks are written by a
   separate script, `tools/unicode-expected.py`, that reads the UCD files
   itself and does not share code with the table generator. `make data`
