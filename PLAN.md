@@ -1,0 +1,148 @@
+# Plan
+
+The design is [docs/developer/unicode-library.md](docs/developer/unicode-library.md):
+section 5 gives the four modules, section 7 the testing, section 8 the
+layout and order of work, and section 9 the user's decisions. This plan
+breaks section 8's order of work into phases. Each phase ends with its
+tests passing under `-O2` and `-OC` and a commit.
+
+One change from the design: `Unicode` itself is written by hand, and
+its tables are in a generated module, `UnicodeTables`, that it imports.
+That keeps the generator's output to data, and the code that searches
+it reviewable.
+
+## Phase 1: The repository and `Utf8`
+
+### Phase 1.1: Repository files and the build
+
+- `README.md`, `LICENSE` (BSD 3-Clause, as poDateTime and Peaseblossom),
+  `.gitattributes` and `.gitignore`.
+- `GNUmakefile`, as poDateTime's: `make` builds `pounicode` under `-O2`
+  and `-OC` in `build/`; `make check` builds each `test/<Test>.Mod` on
+  the library and compares its output with `test/<Test>.expected`;
+  `make install`, `make uninstall`, `make clean`; the build depends on
+  `poc -version`.
+
+### Phase 1.2: The `Utf8` module
+
+- `src/Utf8.Mod` with the interface of design §5.1: `Rune`, the
+  constants, `ValidRune`, `Size`, `Decode`, `DecodeLast`, `Encode`,
+  `Append`, `IsStart`, `Full`, `Start`, `Valid`, `Count`, `Offset`,
+  `Copy`, `Truncate`, `ToRunes` and `FromRunes`.
+- Invalid input is replaced by the maximal subpart rule (design §5.2).
+
+### Phase 1.3: `Utf8` tests
+
+- `test/Utf8Test.Mod`: the maximal-subpart examples of the Unicode
+  Standard §3.9 (Tables 3-8 to 3-11) and the cases of Markus Kuhn's
+  UTF-8 decoder stress test, each with the position and count of every
+  U+FFFD; every scalar value encoded, decoded and decoded backwards;
+  every surrogate and values above 10FFFFH refused; `Copy` and
+  `Truncate` never splitting a character; strings that end without
+  `0X`.
+
+## Phase 2: The table generator and `Unicode`
+
+### Phase 2.1: The generator
+
+- `tools/unicode-tables.py` reads the UCD (`/usr/share/unicode/ucd`,
+  or a directory named on its command line) and writes
+  `src/UnicodeTables.Mod`: the general category as packed runs
+  (`lo * 256 + category` in a `SYSTEM.INT32`), the simple case mappings
+  as Go-style case ranges, and simple case folding.
+- `make tables` runs it.
+
+### Phase 2.2: The `Unicode` module
+
+- `src/Unicode.Mod` with design §5.3's interface: `version`, the
+  category constants, `Category`, the `Is...` predicates, `ToUpper`,
+  `ToLower`, `ToTitle` and `Fold`, with a fast path for runes below
+  100H.
+
+### Phase 2.3: The other properties
+
+- `White_Space` (for `IsSpace`); `Script` and `ScriptName` (177
+  scripts); `IsAlphabetic`, `IsUppercase`, `IsLowercase`, `IsIDStart`,
+  `IsIDContinue`; `EastAsianWidth`.
+- The generator honours the UCD's `@missing` lines for defaults
+  (unassigned code points are `Unknown` script and width `N`, with the
+  wide CJK blocks `W`).
+
+### Phase 2.4: Languages
+
+- `noLanguage`, `turkish`, `azeri`, `lithuanian`, and `ToUpperIn`,
+  `ToLowerIn`, `ToTitleIn` and `FoldIn`: the per-rune Turkic mappings
+  of `SpecialCasing.txt` and `CaseFolding.txt`'s status `T`.
+
+### Phase 2.5: `Unicode` tests
+
+- `tools/unicode-expected.py`, independent of the generator, reads the
+  UCD and writes the expected output of `test/UnicodeTest.Mod`: every
+  property as runs over 0..10FFFFH, and every code point whose simple
+  mappings are not itself. `make data` runs it.
+- `test/UnicodeTest.Mod` scans every code point and prints the same.
+- Record the sizes of the tables and of `UnicodeTables.o` in the design
+  (§5.3 estimated 30 to 40 KB beyond the prototype's 42 KB).
+
+## Phase 3: `Utf8Strings`
+
+### Phase 3.1: Full case mapping
+
+- The generator adds `SpecialCasing.txt`'s mappings and the full case
+  foldings (status `F`) to `UnicodeTables`.
+- `ToUpper`, `ToLower` and `ToTitle` of a string, with a `language`
+  parameter: unconditional mappings, final sigma for every language,
+  and the `tr`, `az` and `lt` conditional mappings. `UpperLength`,
+  `LowerLength` and `TitleLength` give the size of the result.
+  `ToTitle` titlecases the first cased letter of each word and lowers
+  the rest, with words as runs of letters, marks, numbers and the
+  apostrophes `'` and U+2019 (a simple rule, not UAX #29).
+
+### Phase 3.2: Comparison without case
+
+- `EqualFold` and `CompareFold`, with full case folding and a
+  `language` parameter for Turkic folding.
+
+### Phase 3.3: Searching, trimming, positions, repair
+
+- `IndexRune`, `LastIndexRune`, `Index`, `ContainsRune`; `TrimSpace`,
+  `Fields`; `Extract`, `Delete` and `Insert` by rune index; `ToValid`.
+
+### Phase 3.4: `Utf8Strings` tests
+
+- `test/Utf8StringsTest.Mod`, with the expected output checked by hand
+  and, for the case mappings, against `SpecialCasing.txt`.
+
+## Phase 4: `Utf8Files`
+
+### Phase 4.1: Runes on riders and `Out`
+
+- `ReadRune`, `UnreadRune` and `WriteRune` on `Files.Rider`, with
+  `Utf8.none` at the end of the file and `Utf8.error` for invalid
+  input; `SkipBom`; `OutRune`.
+
+### Phase 4.2: Other encodings
+
+- Latin-1 and UTF-16 (surrogate pairs) to and from UTF-8, each
+  counting what it could not convert.
+
+### Phase 4.3: `Utf8Files` tests
+
+- `test/Utf8FilesTest.Mod`, writing and reading files under `build/`.
+
+## Phase 5: Installing and documenting
+
+- Check `make install` and `make uninstall` against a scratch
+  `POCLIBDIR`, and build a test program on the installed library.
+- `README.md` with a short example; `docs/developer/unicode-library.md`
+  brought up to date with what was built.
+
+## Later, not scheduled
+
+Design §5.6: display width (on `Unicode.EastAsianWidth`), normalization,
+grapheme clusters, collation and bidirectional text, each a module of
+its own, written when a program needs it.
+
+## State
+
+- 2026-11-19: plan written. Phase 1 next.
