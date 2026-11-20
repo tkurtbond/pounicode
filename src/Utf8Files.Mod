@@ -2,9 +2,9 @@ MODULE Utf8Files;
 (* UTF-8 input and output, and other encodings
    (docs/developer/unicode-library.md, section 5.5).
 
-   ReadRune, UnreadRune and WriteRune move runes on a Files.Rider, and
-   OutRune and ErrRune write one to Out and Err; Out.Char and Err.Char
-   stay bytes. Invalid input reads as Utf8.error, one for each maximal
+   ReadRune, UnreadRune and WriteRune move runes on a Files.Rider,
+   InRune reads one from In, and OutRune and ErrRune write one to Out and
+   Err; In.Char, Out.Char and Err.Char stay bytes. Invalid input reads as Utf8.error, one for each maximal
    subpart, as Utf8.Decode gives it. ReadLine reads a line of bytes,
    cutting one too long for its array where a rune ends.
 
@@ -20,7 +20,7 @@ MODULE Utf8Files;
      21  the source and the destination are the same array
      22  a line too short for a rune and its 0X *)
 
-  IMPORT SYSTEM, Files, Out, Err, Utf8;
+  IMPORT SYSTEM, Files, In, Out, Err, Utf8;
 
   CONST
     bomSize = 3;
@@ -84,6 +84,37 @@ MODULE Utf8Files;
       IF r.eof OR (Files.Pos(r) # start + i) THEN Files.Set(r, Files.Base(r), start + i) END
     END
   END ReadRune;
+
+  (* The next rune from In, as ReadRune reads one from a rider. At the
+     end of the input x is Utf8.none. Invalid input gives Utf8.error, one
+     for each maximal subpart, and the byte that ends a subpart is left
+     unread (In.Peek), for the next InRune, In.Char or In.Line. In.Done is
+     FALSE after Utf8.none, but also after a Utf8.error that the end of
+     the input cut short, so test x, not In.Done. *)
+  PROCEDURE InRune*(VAR x: Utf8.Rune);
+    VAR bytes: ARRAY Utf8.maxSize + 1 OF CHAR; ch: CHAR; i: LONGINT;
+      n: INTEGER; ok: BOOLEAN;
+  BEGIN
+    In.Char(bytes[0]);
+    IF ~In.Done THEN x := Utf8.none
+    ELSIF bytes[0] < 80X THEN x := ORD(bytes[0])
+    ELSE
+      (* Take the next byte only if it continues the sequence: Decode,
+         given the bytes so far and it, takes it too. *)
+      n := 1;
+      LOOP
+        IF n > Following(bytes[0]) THEN EXIT END;
+        In.Peek(ch);
+        IF ~In.Done THEN EXIT END;
+        bytes[n] := ch; bytes[n + 1] := 0X; i := 0;
+        ok := Utf8.Decode(bytes, i, x);
+        IF i <= n THEN EXIT END;
+        In.Char(ch); INC(n)
+      END;
+      bytes[n] := 0X; i := 0;
+      ok := Utf8.Decode(bytes, i, x)
+    END
+  END InRune;
 
   (* Move r back over the rune before it, the one ReadRune read last, or
      its maximal subpart of invalid input. At the start of the file r

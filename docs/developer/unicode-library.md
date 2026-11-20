@@ -672,9 +672,13 @@ functions do that byte operations cannot.
   cut where a rune ends, with `whole` `FALSE`, and the rest comes with
   the next call; invalid input is left as it is (section 9, decision
   7). `line` must hold more than `Utf8.maxSize` bytes, so that every
-  call moves on (ASSERT 22). `InRune`, for `In`,
-  waits on `In.Peek` (section 9, decision 6); a reader for
-  `Texts.Reader` would be similar, if wanted.
+  call moves on (ASSERT 22). `InRune(VAR x: Utf8.Rune)` reads a rune
+  from `In` as `ReadRune` does from a rider, with `In.Peek` (poc 0.15.0)
+  deciding whether the next byte continues the sequence, so the byte
+  that ends a maximal subpart is left for the next read (section 9,
+  decision 6). `x` is `Utf8.none` at the end of the input; `In.Done` is
+  also `FALSE` after a sequence the end cut short, so a program tests
+  `x`. A reader for `Texts.Reader` would be similar, if wanted.
 - **Writing:** `WriteRune(VAR r: Files.Rider; x: Utf8.Rune)`, and
   `OutRune(x)` and `ErrRune(x)` to write to `Out` and `Err`; a rune
   that is not `Utf8.ValidRune` is written as U+FFFD. `Out.Char` and
@@ -931,6 +935,8 @@ The user answered the report's questions on 2026-11-19.
    `Peek` it leaves that byte for the next read, as `ReadRune` does.
    A one-byte pushback inside `Utf8Files` was rejected: it would lose
    that byte to a program that calls `In.Char` or `In.Line` next.
+   `In.Peek` came with poc 0.15.0, and `InRune` was added on
+   2026-11-20.
 7. **`ReadLine` and examples** (2026-11-19): `Utf8Files` gains
    `ReadLine(VAR r; VAR line; VAR whole): BOOLEAN`, since every program
    reading UTF-8 lines into a fixed array would otherwise write the cut
@@ -964,7 +970,7 @@ What changed from sections 5.3 to 5.5:
   list.
 - **Added:** `Utf8Strings.Fold` and `FoldLength`, `ValidLength`;
   `Utf8Files.Unit` for UTF-16 code units, so clients need not import
-  `SYSTEM`; `Utf8Files.ErrRune` (section 9, decision 6);
+  `SYSTEM`; `Utf8Files.ErrRune` and `InRune` (section 9, decision 6);
   `Utf8Files.ReadLine` and `examples/LineRunes.Mod` (decision 7).
 - **The tests:**
   - `Utf8Test`: the decoding traces checked against CPython, and every

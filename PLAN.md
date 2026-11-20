@@ -192,3 +192,8 @@ its own, written when a program needs it.
   invalid input, and lines cut in a 5-byte array, inside runes too.
   `examples/LineRunes.Mod` reads `examples/sample.txt` as runes and
   back; `make check` now runs examples too. All 10 runs pass.
+- 2026-11-20: `Utf8Files.InRune` added (design §9, decision 6), with
+  poc 0.15.0's `In.Peek`; pounicode now needs 0.15.0. `InRuneTest`
+  reads `test/InRuneTest.input`: `make check` gives a test
+  `test/<Test>.input` as its standard input, if there is one. All 12
+  runs pass.

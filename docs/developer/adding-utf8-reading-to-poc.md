@@ -137,7 +137,8 @@ one byte at a time.
   The crash is not about UTF-8: any three bytes the lexer rejects before
   `MODULE` do it (`###MODULE B; END B.` and `\x01\x02\x03MODULE ...` too),
   while one or two such bytes give ordinary errors. It is a parser
-  error-recovery bug to fix on its own.
+  error-recovery bug to fix on its own. **Fixed in poc 0.15.0** (bug 30,
+  `4af2776`): such bytes now give ordinary errors and exit 1.
 - **Latin-1 source also passes through**: a string literal written as the
   bytes E9 74 E9 (`été` in Latin-1) prints those three bytes. poc never
   checks that a source file is valid UTF-8, so it cannot tell the two
@@ -647,8 +648,8 @@ Notes on the design:
 
 ## 8. Order of work, if accepted
 
-1. Fix the crash after three invalid bytes (a bug fix; `PLAN.md`,
-   "Ongoing bug fixing").
+1. **Done** (poc 0.15.0; bug 30, `4af2776`): fix the crash after three
+   invalid bytes (a bug fix; `PLAN.md`, "Ongoing bug fixing").
 2. Skip a BOM; count columns in characters; one error for a non-ASCII
    identifier (one commit, with conformance tests).
 3. `Utf8` in `rtl/llvm` and `rtl/vax`, with the stress-test fixture and

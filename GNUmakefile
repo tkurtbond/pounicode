@@ -79,13 +79,16 @@ $(BUILD)/%.ran: $(BUILD)/$$(firstword $$(subst /, ,$$*))/stamp \
 	touch $@
 
 # $* is <model>/<Test>. The test is built on the library, so it tests what
-# make install installs.
+# make install installs. test/<Test>.input, if there is one, is its
+# standard input.
 $(BUILD)/%.passed: $(BUILD)/$$(dir $$*)stamp $(TEST_SRCS) test/$$(notdir $$*).Mod \
-  test/$$(notdir $$*).expected $$(wildcard test/$$(notdir $$*).errors) $(POC_STAMP)
+  test/$$(notdir $$*).expected $$(wildcard test/$$(notdir $$*).errors) \
+  $$(wildcard test/$$(notdir $$*).input) $(POC_STAMP)
 	mkdir -p $(BUILD)/$(dir $*)
 	$(POC) -$(patsubst %/,%,$(dir $*)) -library-path $(BUILD)/$(dir $*) \
 	  -output-dir $(BUILD)/$(dir $*) -import-path test -o $(BUILD)/$* test/$(notdir $*).Mod
-	cd $(BUILD)/$(dir $*) && ./$(notdir $*) > $(notdir $*).out 2> $(notdir $*).err
+	cd $(BUILD)/$(dir $*) && ./$(notdir $*) < $(or $(wildcard $(CURDIR)/test/$(notdir $*).input),/dev/null) \
+	  > $(notdir $*).out 2> $(notdir $*).err
 	diff -u test/$(notdir $*).expected $(BUILD)/$*.out
 	diff -u $(or $(wildcard test/$(notdir $*).errors),/dev/null) $(BUILD)/$*.err
 	touch $@

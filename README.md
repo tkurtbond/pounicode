@@ -12,13 +12,15 @@ point and text is UTF-8 everywhere else.
   parameter (`Unicode.noLanguage`, Turkish, Lithuanian), caseless
   comparison, searching, trimming, fields, positions, and repairing
   invalid UTF-8.
-- `Utf8Files`: runes on `Files` riders, `Out` and `Err`, byte order marks, and
-  conversions between UTF-8 and Latin-1 or UTF-16.
+- `Utf8Files`: runes on `Files` riders, `In`, `Out` and `Err`, byte order
+  marks, and conversions between UTF-8 and Latin-1 or UTF-16.
 
 The design is [docs/developer/unicode-library.md](docs/developer/unicode-library.md),
 and [PLAN.md](PLAN.md) says how far the work has got.
 
 ## Building
+
+pounicode needs poc 0.15.0 or later, for `In.Peek`.
 
     make            # build the library under -O2 and -OC in build/
     make check      # run the tests and examples under both
