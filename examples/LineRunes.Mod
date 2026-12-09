@@ -23,7 +23,7 @@ BEGIN
   WHILE Utf8Files.ReadLine(r, line, whole) DO
     Utf8.ToRunes(line, runes, n);   (* invalid bytes become Utf8.error *)
     Out.String(line); Out.String(": "); Out.Int(n, 0); Out.String(" runes");
-    FOR k := 0 TO n - 1 DO Out.Char(" "); Out.Hex(runes[k], 0) END;
+    FOR k := 0 TO n - 1 DO Out.Char(" "); Out.HexDigits(runes[k], 1) END;
     IF ~whole THEN Out.String(", cut") END;
     Out.Ln;
 

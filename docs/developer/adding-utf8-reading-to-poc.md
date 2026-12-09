@@ -267,12 +267,12 @@ MODULE U2;
   VAR s: ARRAY 64 OF CHAR; p, ucs, n: LONGINT; bad: ARRAY 8 OF CHAR;
 BEGIN
   s := "héllo €𝄞"; p := 0; n := 0;
-  WHILE (s[p] # 0X) & U.UTF8toUCS(s, p, ucs) DO Out.Hex(ucs, 0); Out.Char(" "); INC(n) END;
+  WHILE (s[p] # 0X) & U.UTF8toUCS(s, p, ucs) DO Out.HexDigits(ucs, 1); Out.Char(" "); INC(n) END;
   Out.Ln; Out.String("code points: "); Out.Int(n, 0); Out.Ln;
   bad[0] := 0C0X; bad[1] := 0AFX; bad[2] := 0X;   (* overlong "/" *)
-  p := 0; IF U.UTF8toUCS(bad, p, ucs) THEN Out.String("overlong C0 AF accepted as "); Out.Hex(ucs, 0) END; Out.Ln;
+  p := 0; IF U.UTF8toUCS(bad, p, ucs) THEN Out.String("overlong C0 AF accepted as "); Out.HexDigits(ucs, 1) END; Out.Ln;
   bad[0] := 0E9X; bad[1] := "t"; bad[2] := 0X;     (* Latin-1 e-acute, not UTF-8 *)
-  p := 0; IF U.UTF8toUCS(bad, p, ucs) THEN Out.String("Latin-1 E9 74 accepted as "); Out.Hex(ucs, 0) END; Out.Ln;
+  p := 0; IF U.UTF8toUCS(bad, p, ucs) THEN Out.String("Latin-1 E9 74 accepted as "); Out.HexDigits(ucs, 1) END; Out.Ln;
   p := 0; IF U.UCStoUTF8(1D11EH, s, p) THEN Out.String(s) END; Out.Ln
 END U2.
 ```

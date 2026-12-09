@@ -321,7 +321,7 @@ MODULE RT;
   VAR r: Runes.Rune; a: ARRAY 4 OF Runes.Rune; i: INTEGER; l: LONGINT;
 BEGIN
   r := ORD("A"); a[0] := r; a[1] := Runes.eAcute; a[2] := 1D11EH; a[3] := r + 1;
-  FOR i := 0 TO 3 DO Out.Hex(a[i], 0); Out.Char(" ") END; Out.Ln;
+  FOR i := 0 TO 3 DO Out.HexDigits(a[i], 1); Out.Char(" ") END; Out.Ln;
   CASE r OF 41H: Out.String("case A") | 0E9H: Out.String("case e") ELSE END; Out.Ln;
   l := r; r := SHORT(l);
   IF Runes.Valid(0D800H) THEN Out.String("bad") ELSE Out.String("surrogate invalid") END; Out.Ln;
