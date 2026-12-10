@@ -9,7 +9,8 @@ point and text is UTF-8 everywhere else.
   `PropList` properties) and simple case mapping, from the Unicode
   18.0.0 character database.
 - `Utf8Strings`: full case mapping and folding, with a language
-  parameter (`Unicode.noLanguage`, Turkish, Lithuanian), caseless
+  parameter (`Unicode.noLanguage`, Turkish, Lithuanian), a rune's full
+  mapping with no context (as Haskell's `Data.Text` does), caseless
   comparison, searching, trimming, fields, positions, and repairing
   invalid UTF-8.
 - `Utf8Files`: runes on `Files` riders, `In`, `Out` and `Err`, byte order

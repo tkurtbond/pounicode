@@ -197,3 +197,11 @@ its own, written when a program needs it.
   reads `test/InRuneTest.input`: `make check` gives a test
   `test/<Test>.input` as its standard input, if there is one. All 12
   runs pass.
+- 2026-12-10: `Utf8Strings.UpperRunes`, `LowerRunes`, `TitleRunes`
+  and `FoldRunes` added (design §9, decision 8): one rune's full
+  mapping with no condition, for RopesUtf8 and podoc. `FullCaseTest`
+  checks all four over 0..10FFFFH against the new, independent
+  `tools/full-case-expected.py` (3,082 lines); `Utf8StringsTest` gains
+  28 hand-checked cases. Planting a bug that ignores the conditions
+  (Σ lowers to ς) or the languages (Turkish i) fails both. All 14 runs
+  pass.

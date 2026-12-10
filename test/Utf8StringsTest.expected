@@ -47,6 +47,34 @@ fold none "<03A3><03C2>" -> "<03C3><03C3>" TRUE 4
 fold none "I<0130>" -> "ii<0307>" TRUE 4
 fold tr "I<0130>" -> "<0131>i" TRUE 3
 fold lt "I<0130>" -> "ii<0307>" TRUE 4
+upper runes 0061 -> 0041
+upper runes 00DF -> 0053 0053
+title runes 00DF -> 0053 0073
+lower runes 00DF -> 00DF
+fold runes 00DF -> 0073 0073
+lower runes 1E9E -> 00DF
+fold runes 1E9E -> 0073 0073
+upper runes FB03 -> 0046 0046 0049
+title runes FB03 -> 0046 0066 0069
+fold runes FB03 -> 0066 0066 0069
+upper runes 0149 -> 02BC 004E
+upper runes 0390 -> 0399 0308 0301
+upper runes 1F80 -> 1F08 0399
+title runes 1F80 -> 1F88
+lower runes 0130 -> 0069 0307
+fold runes 0130 -> 0069 0307
+upper runes 0069 -> 0049
+lower runes 0049 -> 0069
+fold runes 0049 -> 0069
+lower runes 03A3 -> 03C3
+fold runes 03C2 -> 03C3
+upper runes 03C2 -> 03A3
+title runes 01C6 -> 01C5
+upper runes 01C5 -> 01C4
+lower runes 01C5 -> 01C6
+upper runes 4E16 -> 4E16
+upper runes -1 -> -1
+lower runes 110000 -> 110000
 compare none "STRASSE" "stra<00DF>e" 0 TRUE
 compare none "<03A3>" "<03C2>" 0 TRUE
 compare none "K" "<212A>" 0 TRUE

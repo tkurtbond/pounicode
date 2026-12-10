@@ -105,6 +105,8 @@ data:
 	mkdir -p $(BUILD)
 	$(PYTHON) -I tools/unicode-expected.py $(UCD) > $(BUILD)/UnicodeTest.expected.new
 	mv $(BUILD)/UnicodeTest.expected.new test/UnicodeTest.expected
+	$(PYTHON) -I tools/full-case-expected.py $(UCD) > $(BUILD)/FullCaseTest.expected.new
+	mv $(BUILD)/FullCaseTest.expected.new test/FullCaseTest.expected
 
 # poc -install-library copies only what a program needs: the archive, the
 # shared object, the manifest and each module's .sym and .owner. A library

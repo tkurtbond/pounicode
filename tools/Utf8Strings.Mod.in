@@ -20,14 +20,23 @@ MODULE Utf8Strings;
    the turkish, azeri and lithuanian rules for those languages. Bytes
    that are not UTF-8 pass through unchanged.
 
+   UpperRunes, LowerRunes, TitleRunes and FoldRunes map one rune alone,
+   with no condition tested, so text in pieces can be mapped a piece at
+   a time.
+
    ASSERT numbers:
      20  a position or a count below 0
-     21  the source and the destination are the same array *)
+     21  the source and the destination are the same array
+     22  an array for a rune's mapping shorter than longestMapping *)
 
   IMPORT SYSTEM, Utf8, Unicode;
 
   CONST
 (*@CONSTANTS@*)
+
+    (* The most runes UpperRunes, LowerRunes, TitleRunes and FoldRunes
+       give for one *)
+    longestMapping* = longestSpecial;
 
     (* What NextFolded gives at the end of a string. A byte of invalid
        input gives ORD(byte) - 256, from -128 to -1. *)
@@ -403,6 +412,65 @@ MODULE Utf8Strings;
   BEGIN
     RETURN CompareFold(a, b, language) = 0
   END EqualFold;
+
+  (* r's full mapping by kind, into m, as a count of runes:
+     SpecialCasing.txt's unconditional, language-free entries (and
+     CaseFolding.txt's F for fold), or else the simple mapping. No
+     condition is tested, final sigma included, so the mapping of a rune
+     never depends on the text around it. *)
+  PROCEDURE Unconditional(kind: INTEGER; r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+    VAR lo, hi, mid: LONGINT; k: INTEGER;
+  BEGIN
+    ASSERT(LEN(m) >= longestMapping, 22);
+    IF (r >= specials[0].rune) & (r <= specials[LEN(specials) - 1].rune) THEN
+      lo := 0; hi := LEN(specials);
+      WHILE lo < hi DO
+        mid := (lo + hi) DIV 2;
+        IF specials[mid].rune < r THEN lo := mid + 1 ELSE hi := mid END
+      END;
+      WHILE (lo < LEN(specials)) & (specials[lo].rune = r) DO
+        IF (specials[lo].kind = kind) & (specials[lo].language = 0)
+          & (specials[lo].condition = 0) THEN
+          FOR k := 0 TO specials[lo].length - 1 DO m[k] := specials[lo].mapping[k] END;
+          RETURN specials[lo].length
+        END;
+        INC(lo)
+      END
+    END;
+    m[0] := Simple(kind, r);
+    RETURN 1
+  END Unconditional;
+
+  (* r in upper case, a rune at a time: into m[0..n-1], where n is the
+     result, at most longestMapping. Unlike ToUpper, no rule looks at
+     the text around r, and no language's rule applies, so a caller can
+     map text in pieces: U+00DF gives S S. This is the mapping of
+     Haskell's Data.Text.toUpper. *)
+  PROCEDURE UpperRunes*(r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  BEGIN
+    RETURN Unconditional(upper, r, m)
+  END UpperRunes;
+
+  (* r in lower case, as UpperRunes: U+0130 gives i U+0307, and U+03A3
+     gives U+03C3 wherever it is, never the final sigma U+03C2 that
+     ToLower gives at the end of a word *)
+  PROCEDURE LowerRunes*(r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  BEGIN
+    RETURN Unconditional(lower, r, m)
+  END LowerRunes;
+
+  (* r in title case, as UpperRunes: U+00DF gives S s *)
+  PROCEDURE TitleRunes*(r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  BEGIN
+    RETURN Unconditional(title, r, m)
+  END TitleRunes;
+
+  (* r's full case folding, as UpperRunes, without the Turkic foldings:
+     what Fold gives for noLanguage, a rune at a time *)
+  PROCEDURE FoldRunes*(r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  BEGIN
+    RETURN Unconditional(fold, r, m)
+  END FoldRunes;
 
   (* The byte index of the first r in s, or -1. Utf8.error finds invalid
      input as well, which decodes to it. *)

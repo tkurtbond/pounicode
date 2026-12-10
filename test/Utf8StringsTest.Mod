@@ -110,6 +110,42 @@ MODULE Utf8StringsTest;
     Map(fold, "I<0130>", lt)
   END CaseMapping;
 
+  (* r in hex, or a negative r in decimal *)
+  PROCEDURE Hex(r: Utf8.Rune);
+  BEGIN
+    IF r >= 0 THEN Escapes.Hex(r, 4) ELSE Out.Int(r, 0) END
+  END Hex;
+
+  (* kind of the rune r alone, by UpperRunes and the rest *)
+  PROCEDURE Runes(kind: INTEGER; r: Utf8.Rune);
+    VAR m: ARRAY Utf8Strings.longestMapping OF Utf8.Rune; n, k: INTEGER;
+  BEGIN
+    CASE kind OF
+      upper: Out.String("upper runes "); n := Utf8Strings.UpperRunes(r, m)
+    | lower: Out.String("lower runes "); n := Utf8Strings.LowerRunes(r, m)
+    | title: Out.String("title runes "); n := Utf8Strings.TitleRunes(r, m)
+    | fold: Out.String("fold runes "); n := Utf8Strings.FoldRunes(r, m)
+    END;
+    Hex(r); Out.String(" ->");
+    FOR k := 0 TO n - 1 DO Out.Char(" "); Hex(m[k]) END;
+    Out.Ln
+  END Runes;
+
+  (* The context-free full mappings: SpecialCasing's lines with no
+     condition and CaseFolding's F, never a language's rule or
+     Final_Sigma *)
+  PROCEDURE FullRunes;
+  BEGIN
+    Runes(upper, 61H); Runes(upper, 0DFH); Runes(title, 0DFH); Runes(lower, 0DFH);
+    Runes(fold, 0DFH); Runes(lower, 1E9EH); Runes(fold, 1E9EH);
+    Runes(upper, 0FB03H); Runes(title, 0FB03H); Runes(fold, 0FB03H);
+    Runes(upper, 149H); Runes(upper, 390H); Runes(upper, 1F80H); Runes(title, 1F80H);
+    Runes(lower, 130H); Runes(fold, 130H); Runes(upper, 69H); Runes(lower, 49H);
+    Runes(fold, 49H); Runes(lower, 3A3H); Runes(fold, 3C2H); Runes(upper, 3C2H);
+    Runes(title, 1C6H); Runes(upper, 1C5H); Runes(lower, 1C5H);
+    Runes(upper, 4E16H); Runes(upper, -1); Runes(lower, 110000H)
+  END FullRunes;
+
   PROCEDURE Compare(a, b: ARRAY OF CHAR; language: INTEGER);
     VAR s, t: Text;
   BEGIN
@@ -262,6 +298,7 @@ MODULE Utf8StringsTest;
 
 BEGIN
   CaseMapping;
+  FullRunes;
   Comparison;
   Searching;
   Spaces;

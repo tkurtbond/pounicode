@@ -624,6 +624,17 @@ functions do that byte operations cannot.
   - **Fold:** `Fold(s, d, language)` and `FoldLength` give the full case
     folding that `EqualFold` compares, for a caller that keys a table
     by it.
+  - **A rune at a time** (decided, section 9, decision 8):
+    `UpperRunes(r, m)`, `LowerRunes`, `TitleRunes` and `FoldRunes`
+    give one rune's full mapping into an array of at least
+    `longestMapping` runes, and return how many runes it has. They use
+    only the unconditional lines of `SpecialCasing.txt` and the `F`
+    lines of `CaseFolding.txt`: no language's rule and no final sigma,
+    so `Σ` always lowers to `σ` and `İ` to `i` U+0307. As the mapping
+    never depends on the text around a rune, a caller can map text held
+    in pieces, such as a rope's leaves, without carrying context across
+    them. This is what Haskell's `Data.Text.toUpper` and `toLower` do,
+    and so what pandoc does.
   - **Invalid input** passes through every case mapping unchanged.
   - **Tables:** `SpecialCasing.txt`'s entries, the full foldings
     (`CaseFolding.txt` status `F`, and `T` for Turkic) and the context
@@ -945,6 +956,14 @@ The user answered the report's questions on 2026-11-19.
    `bufio.Reader.ReadLine` has `isPrefix`. A 0DX just before the 0AX
    is dropped, as Go's `bufio.ScanLines` drops it. Example programs
    live in `examples/`, and `make check` runs them.
+8. **A context-free full mapping** (2026-12-10): `Utf8Strings` gains
+   `UpperRunes`, `LowerRunes`, `TitleRunes` and `FoldRunes`, one rune's
+   full mapping with no condition applied (section 5.4). The user asked
+   for it so that the Ropes library's `RopesUtf8` can map a rope leaf
+   by leaf, and so that podoc can case text as pandoc does: pandoc uses
+   Haskell's `Data.Text`, whose `toUpper` and `toLower` take
+   `SpecialCasing.txt`'s unconditional lines and nothing else. `ToLower`
+   with `noLanguage` is unchanged and still applies final sigma.
 
 ## 10. As built
 
@@ -971,11 +990,17 @@ What changed from sections 5.3 to 5.5:
 - **Added:** `Utf8Strings.Fold` and `FoldLength`, `ValidLength`;
   `Utf8Files.Unit` for UTF-16 code units, so clients need not import
   `SYSTEM`; `Utf8Files.ErrRune` and `InRune` (section 9, decision 6);
-  `Utf8Files.ReadLine` and `examples/LineRunes.Mod` (decision 7).
+  `Utf8Files.ReadLine` and `examples/LineRunes.Mod` (decision 7);
+  `Utf8Strings.UpperRunes`, `LowerRunes`, `TitleRunes`, `FoldRunes`
+  and `longestMapping` (decision 8).
 - **The tests:**
   - `Utf8Test`: the decoding traces checked against CPython, and every
     scalar value round-tripped.
   - `UnicodeTest`: every property over 0..10FFFFH, against
     `tools/unicode-expected.py`.
+  - `FullCaseTest`: every rune's `UpperRunes`, `LowerRunes`,
+    `TitleRunes` and `FoldRunes` over 0..10FFFFH, against
+    `tools/full-case-expected.py`, which shares no code with the
+    generator or with `unicode-expected.py`.
   - `Utf8StringsTest` and `Utf8FilesTest`: checked by hand, and
     against CPython where it agrees with this Unicode version.

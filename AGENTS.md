@@ -72,9 +72,10 @@ plan.
   generator writes. (The tables cannot be a module of their own: Oberon
   cannot re-export constants such as `Unicode.Latin`.)
 - The tests' expected outputs for whole-UCD checks are written by a
-  separate script, `tools/unicode-expected.py`, that reads the UCD files
-  itself and does not share code with the table generator. `make data`
-  regenerates them.
+  separate script that reads the UCD files itself and does not share
+  code with the table generator: `tools/unicode-expected.py` for
+  `UnicodeTest`, `tools/full-case-expected.py` for `FullCaseTest`.
+  `make data` regenerates them.
 - **Use the UCD files, not Python's `unicodedata`**, which is an older
   Unicode version on this machine (16.0.0).
 - Run Python with `python3 -I`.
