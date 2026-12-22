@@ -205,3 +205,10 @@ its own, written when a program needs it.
   28 hand-checked cases. Planting a bug that ignores the conditions
   (Σ lowers to ς) or the languages (Turkish i) fails both. All 14 runs
   pass.
+
+## The first release
+
+The user's choices (2026-12-22, `#1b #2a #3a #4a`): a first release,
+0.1.0, before those of the programs that use it, with a signed source
+archive, `NEWS.md` and a signed tag (AGENTS.md, "Making a release"), and
+with no person's paths or host names in the tracked files.

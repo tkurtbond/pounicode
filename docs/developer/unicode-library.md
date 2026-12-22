@@ -2,11 +2,11 @@
 
 Written 2026-11-19 at the user's request: research into a library that
 lets programs built with poc, the Peaseblossom Oberon-2 compiler
-(`~/Repos/Oberon/Peaseblossom`), work with Unicode text. The model is Go's
-and Plan 9's: a `Rune` type holds one Unicode code point, and text is
-UTF-8 everywhere else (in `ARRAY OF CHAR`, in files, on terminals). The
-library is to live in this repository, `pounicode`, in the way
-`poDateTime` and `pogeminilib` are libraries built with poc.
+(<https://github.com/tkurtbond/peaseblossom>), work with Unicode text. The
+model is Go's and Plan 9's: a `Rune` type holds one Unicode code point,
+and text is UTF-8 everywhere else (in `ARRAY OF CHAR`, in files, on
+terminals). The library is to live in this repository, `pounicode`, in the
+way `poDateTime` and `pogeminilib` are libraries built with poc.
 
 This report is about a library, not the compiler. The earlier report,
 `docs/developer/adding-utf8-reading-to-poc.md`, is about what poc itself
@@ -21,7 +21,7 @@ Sources, all read or run on the date above:
 
 - **poc:** the installed `/usr/bin/poc`, version 0.14.0 (a410135),
   targeting x86_64-redhat-linux-gnu, with clang 22.1.8. I also read its
-  source and documents at `~/Repos/Oberon/Peaseblossom`:
+  source and documents:
   - `doc/developer/language-extensions.md`
   - `doc/developer/record-and-array-literals.md`
   - `rtl/llvm`
@@ -30,11 +30,11 @@ Sources, all read or run on the date above:
   package. Python's `unicodedata` on this machine is version 16.0.0 (see
   section 7).
 - **A2 (Active Oberon):** `UTF8Strings.Mod` and `UnicodeProperties.Mod`
-  in `/usr/local/sw/src/lang/Oberon/oberon-a2/source`.
-- **oo2c:** `/usr/local/sw/src/tkb/oo2c`, covered in the earlier
+  in its `source` directory.
+- **oo2c:** the user's fork, covered in the earlier
   report.
-- **poDateTime:** `~/Repos/Oberon/poDateTime`, as the model for how a
-  poc library repository is laid out.
+- **poDateTime:** <https://github.com/tkurtbond/poDateTime>, as the model
+  for how a poc library repository is laid out.
 - **Go:** go1.26.8 in `/usr/lib/golang`, checked with `go doc`, its
   source, and small test programs; `golang.org/x/text` v0.39.0 in
   `~/go/pkg/mod`.
@@ -44,8 +44,8 @@ Sources, all read or run on the date above:
   `bio(3)` and `utf(7)`.
 - **Rust:** rustc 1.90.0, checked with a small test program.
 
-I built and ran the prototypes in section 6 in a scratch directory under
-`/usr/local/sw/tmp`, which I deleted afterwards. The parts that matter
+I built and ran the prototypes in section 6 in a scratch directory,
+which I deleted afterwards. The parts that matter
 are quoted here.
 
 ## 1. Summary

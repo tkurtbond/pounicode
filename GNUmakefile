@@ -143,3 +143,12 @@ uninstall:
 
 clean:
 	rm -rf $(BUILD)
+
+# Releases (AGENTS.md, "Making a release"). NEWS.md has a section for each
+# VERSION.
+VERSION := 0.1.0
+DIST_BASE := pounicode
+DIST_BUILD := build
+DIST_TEST = $(MAKE) --no-print-directory check
+DIST_INSTALL := yes
+include dist.mk

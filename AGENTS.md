@@ -26,7 +26,7 @@ plan.
 - **Use the installed `poc`**: `/usr/bin/poc`, version 0.14.0 (a410135)
   as of 2026-11-19. Its libraries are in `/usr/lib/poc`. Check what the
   compiler accepts by running it, not by reading its source.
-- **`~/Repos/Oberon/Peaseblossom` is reference only.** Read its
+- **Peaseblossom's checkout is reference only.** Read its
   `doc/users-guide.md`, `doc/developer/language-extensions.md`, its
   runtime (`rtl/`) and its `AGENTS.md` for conventions, but never
   modify, build or commit anything there. A poc bug found here is
@@ -114,9 +114,9 @@ Documentation is Markdown in `docs/` (design notes and reports in
 
 ## Temporary files
 
-`/tmp` on this machine is a RAM-backed tmpfs. Put scratch work in
-`/usr/local/sw/tmp/claude-pounicode-<session>` and delete it before the
-work ends. Never leave scratch files in the repository.
+Put scratch work in a directory of its own outside the repository, on
+disk rather than a RAM-backed `/tmp`, and delete it before the work
+ends. Never leave scratch files in the repository.
 
 ## Git
 
@@ -127,3 +127,25 @@ work ends. Never leave scratch files in the repository.
   ```
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
+
+## Making a release
+
+A release is a signed tag, `vx.y.z`, and a GitHub release with the
+source tarball, `pounicode-x.y.z.tar.gz` (HEAD's tracked files and
+`COMMIT`), `SHA256SUMS` (its SHA-256 sum) and `SHA256SUMS.asc` (that file
+signed with gpg by the user). The version is `VERSION` in the `GNUmakefile`;
+`NEWS.md` has a section for each release, `## x.y.z (yyyy-mm-dd)`,
+newest first. `dist.mk` has the targets. To release:
+
+1. Set `VERSION`, and write its section in `NEWS.md` with the date it is
+   released (until then, `(unreleased)`, which `make dist` refuses).
+2. `make check` here and on the BSD hosts.
+3. Commit ("pounicode x.y.z") and push, when the user agrees.
+4. `make distcheck`: it makes the tarball and tests it unpacked. The
+   same commit gives the same tarball.
+5. The user signs: `GPG_TTY=$(tty) make dist-sign`, then `git tag -s
+   vx.y.z -m "pounicode x.y.z"` and `git push origin vx.y.z`.
+6. Publish, when the user agrees: `gh release create vx.y.z
+   build/dist/{pounicode-x.y.z.tar.gz,SHA256SUMS,SHA256SUMS.asc} --title
+   "pounicode x.y.z" --notes-file <notes>`, the notes being `NEWS.md`'s
+   section and how to verify (README.md's "Releases").

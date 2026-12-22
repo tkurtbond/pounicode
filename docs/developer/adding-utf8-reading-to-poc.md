@@ -1,10 +1,11 @@
 # UTF-8 in poc: what it does today, what oo2c does, and what to do
 
 Written 2026-11-19 at the user's request: research into the best way for
-poc, the Peaseblossom Oberon-2 compiler (`~/Repos/Oberon/Peaseblossom`), to
-handle Unicode text encoded as UTF-8, with OOC's compiler oo2c as the main
-point of comparison. Nothing here changes poc, and nothing here is decided;
-section 7 is a recommendation for the user to accept, change or reject.
+poc, the Peaseblossom Oberon-2 compiler
+(<https://github.com/tkurtbond/peaseblossom>), to handle Unicode text
+encoded as UTF-8, with OOC's compiler oo2c as the main point of
+comparison. Nothing here changes poc, and nothing here is decided; section
+7 is a recommendation for the user to accept, change or reject.
 
 This report is about poc reading UTF-8 source. The library the user
 meant, for programs to handle Unicode with a `Rune` type and UTF-8
@@ -12,23 +13,23 @@ elsewhere, is the subject of `docs/developer/unicode-library.md`.
 
 Sources, all read on the date above:
 
-- poc's source at `~/Repos/Oberon/Peaseblossom` (`main`, clean), cited
+- poc's source, a checkout of its repository (`main`, clean), cited
   as `src/...`, `rtl/...` and `doc/...` relative to that directory.
 - The installed poc, `/usr/bin/poc`: "poc 0.14.0 (a410135), target
   x86_64-redhat-linux-gnu, size model -O2", with clang 22.1.8. Every
   "poc does X" below that is not a citation of source was run with it.
-- oo2c: the user's fork at `/usr/local/sw/src/tkb/oo2c`, with the
-  installed oo2c 2.2.2 (`/usr/local/sw/versions/oo2c/2.2.2/bin/oo2c`).
-- voc's source at `/usr/local/sw/src/lang/Oberon/vishap/compiler`, for
+- oo2c: the user's fork of it, with the
+  installed oo2c 2.2.2.
+- voc's source (<https://github.com/vishapoberon/compiler>), for
   its `ethUnicode` module.
-- The language reports under `~/Reference/Computer/Languages/Oberon/`:
+- The language reports:
   `Oberon2.pdf` (as `Oberon2-no-layout.text`), the Oakwood Guidelines
   (`oakwood-guidelines.pdf`), the Oberon-07 report
   (`Oberon-2012/Oberon07.Report.pdf`), the Active Oberon report and the
   Component Pascal report.
 
-The test programs were built in a scratch directory under
-`/usr/local/sw/tmp`, which was deleted afterwards. Each one is quoted in
+The test programs were built in a scratch
+directory, which was deleted afterwards. Each one is quoted in
 full below, so it can be run again.
 
 ## 1. Summary
@@ -298,7 +299,7 @@ work in it is upstream's, by Michael van Acken in 2003-2004 (commits
 `ebd59b9a`, `3640862d`, `f300bd41`, `25d5efd9`); the fork's own commits do
 not touch encodings, and its `NEWS`, `README.md`, `AGENTS.md` and
 `PLAN.md` say nothing about them. Paths below are relative to
-`/usr/local/sw/src/tkb/oo2c`. The experiments were run with the installed
+its top directory. The experiments were run with the installed
 `oo2c -M <Module>`.
 
 ### 4.1 Three character types
@@ -462,7 +463,8 @@ cost.
 
 - **Two back ends and five Unix-likes plus VAX/VMS 5.5-2.** Anything in
   the language must be implemented twice (LLVM and MACRO-32/objects) and
-  checked on atla, cymoril, artos, alerik, rackhir and the SIMH VAX. A
+  checked on Linux, OpenBSD i386, NetBSD, FreeBSD amd64 and arm64, and
+  the SIMH VAX. A
   runtime module written in plain Oberon is written once (as `Tasks` is)
   and costs far less.
 - **VAX/VMS 5.5-2 has no UTF-8.** Its 8-bit character set is DEC's
