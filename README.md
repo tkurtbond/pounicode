@@ -1,5 +1,7 @@
 # pounicode
 
+This software is developed with the aid of AI.
+
 Unicode for Oberon-2 programs built with the Peaseblossom Oberon
 Compiler (`poc`). As in Go and Plan 9, a `Utf8.Rune` holds one code
 point and text is UTF-8 everywhere else.
